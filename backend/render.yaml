@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: monarch-ai-backend
+    env: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: SERVER_URL
+        sync: false
+    healthCheckPath: /health

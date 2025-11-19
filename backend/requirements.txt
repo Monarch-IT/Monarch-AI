@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+requests
+python-dotenv
+SpeechRecognition
+pyaudio
+pyautogui
+elevenlabs
+openai
