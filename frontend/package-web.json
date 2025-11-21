@@ -31,9 +31,24 @@
         "nsis": {
             "oneClick": false,
             "allowToChangeInstallationDirectory": true,
+            "allowElevation": true,
             "createDesktopShortcut": true,
             "createStartMenuShortcut": true,
-            "artifactName": "Monarch-AI-Web-Setup-${version}.${ext}"
+            "artifactName": "Monarch-AI-Web-Setup-${version}.${ext}",
+            "installerIcon": "public/icon.png",
+            "uninstallerIcon": "public/icon.png",
+            "deleteAppDataOnUninstall": true,
+            "menuCategory": true,
+            "shortcutName": "Monarch AI Web",
+            "runAfterFinish": true,
+            "perMachine": true,
+            "warningsAsErrors": false,
+            "license": "installer/LICENSE.txt",
+            "installerLanguages": [
+                "ru_RU",
+                "en_US"
+            ],
+            "language": "1049"
         }
     },
     "dependencies": {

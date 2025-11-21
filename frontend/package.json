@@ -1,26 +1,24 @@
 {
-    "name": "monarch-ai-web",
+    "name": "monarch-ai-frontend",
     "private": true,
     "version": "1.0.0",
-    "main": "dist-electron/main-web.js",
-    "type": "module",
+    "main": "out/main/index.js",
     "author": "Monarch AI Team",
-    "description": "Monarch AI Web Mirror - Desktop wrapper for monarch-ai.lovable.app",
+    "description": "AI Assistant with voice control and app launcher",
     "scripts": {
-        "dev": "vite",
-        "build": "tsc && vite build && electron-builder",
-        "build:win": "npm run build -- --win",
-        "preview": "vite preview"
+        "dev": "node scripts/dev-runner.js",
+        "build": "electron-vite build && electron-builder",
+        "preview": "electron-vite preview"
     },
     "build": {
         "appId": "com.monarchai.web",
         "productName": "Monarch-AI-Web",
         "directories": {
-            "output": "release-web"
+            "output": "Set-Up"
         },
         "files": [
-            "dist-electron/main-web.js",
-            "dist-electron/preload.js"
+            "out/**/*",
+            "package.json"
         ],
         "win": {
             "target": [
@@ -37,13 +35,16 @@
         }
     },
     "dependencies": {
-        "clsx": "^2.1.0",
-        "framer-motion": "^11.0.8",
+        "@electron-toolkit/utils": "^4.0.0",
+        "@tsparticles/react": "^3.0.0",
+        "@tsparticles/slim": "^3.9.1",
+        "clsx": "^2.1.1",
+        "framer-motion": "^11.18.2",
         "lucide-react": "^0.344.0",
         "react": "^18.2.0",
         "react-dom": "^18.2.0",
         "react-router-dom": "^7.9.6",
-        "tailwind-merge": "^2.2.1"
+        "tailwind-merge": "^2.6.0"
     },
     "devDependencies": {
         "@types/react": "^18.2.64",
@@ -54,12 +55,11 @@
         "cross-env": "^7.0.3",
         "electron": "^29.1.0",
         "electron-builder": "^24.13.3",
+        "electron-vite": "^4.0.1",
         "postcss": "^8.4.35",
         "tailwindcss": "^3.4.1",
         "typescript": "^5.2.2",
         "vite": "^5.1.4",
-        "vite-plugin-electron": "^0.28.2",
-        "vite-plugin-electron-renderer": "^0.14.5",
         "wait-on": "^7.2.0"
     }
 }
