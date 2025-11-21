@@ -23,7 +23,7 @@ const createWindow = () => {
     });
 
     // Load the remote website (mirror mode)
-    mainWindow.loadURL('https://monarch-ai.lovable.app');
+    mainWindow.loadURL('http://localhost:5173');
 
     // Open DevTools in development
     if (process.env.NODE_ENV === 'development') {
