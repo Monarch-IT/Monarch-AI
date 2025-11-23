@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-primary: #313338;
+  --bg-secondary: #2b2d31;
+  --bg-tertiary: #1e1f22;
+  --text-normal: #dbdee1;
+  --text-muted: #949ba4;
+  --accent: #5865F2;
+  --accent-hover: #4752c4;
+  --message-hover: #2e3035;
+}
+
+body {
+  @apply bg-bg-primary text-text-normal font-sans antialiased overflow-hidden h-screen flex;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  @apply bg-bg-secondary;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-[#1a1b1e] rounded-full;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-bg-secondary;
+}

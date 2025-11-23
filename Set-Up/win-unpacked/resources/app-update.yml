@@ -1,5 +1,0 @@
-owner: your-github-username
-repo: monarch-ai
-provider: github
-releaseType: release
-updaterCacheDirName: monarch-ai-frontend-updater
