@@ -8,10 +8,21 @@ set PATH=D:\Tools\cargo\bin;%PATH%
 set RUSTUP_HOME=D:\Tools\rustup
 set CARGO_HOME=D:\Tools\cargo
 
+echo Configuring Rust toolchain...
+call rustup default stable
+
 cd /d d:\Projects\Monarch-AI\app
 
+echo Updating Rust dependencies...
+cd src-tauri
+call cargo update
+cd ..
+
 echo Installing dependencies...
+call npm uninstall tailwindcss @tailwindcss/postcss @tauri-apps/api @tauri-apps/plugin-shell
 call npm install
+call npm install @tauri-apps/api@latest @tauri-apps/plugin-shell@latest
+call npm install -D tailwindcss@3.4.1 postcss autoprefixer
 
 echo Building React Frontend...
 call npm run build
@@ -43,5 +54,3 @@ if %ERRORLEVEL% EQU 0 (
     echo Build failed! Check errors above.
     echo.
 )
-
-pause
