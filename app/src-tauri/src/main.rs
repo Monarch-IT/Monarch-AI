@@ -221,63 +221,49 @@ async fn process_voice_command(
     input: String,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
-) -> Result<String, String> {
+) -> Result<AiResponse, String> {
     println!("🎤 Voice Command: {}", input);
     
-    // 1. Check for Automation Commands (Smart Processing)
-    let lower_input = input.to_lowercase();
-    if lower_input.starts_with("open ") || lower_input.starts_with("открой ") || lower_input.starts_with("запусти ") {
-        let app_name = if lower_input.starts_with("open ") {
-            lower_input.trim_start_matches("open ").trim()
-        } else if lower_input.starts_with("открой ") {
-            lower_input.trim_start_matches("открой ").trim()
-        } else {
-            lower_input.trim_start_matches("запусти ").trim()
-        };
-        
-        match Automation::open_app(app_name) {
-            Ok(msg) => {
-                let _ = system_speak(format!("Opening {}", app_name));
-                return Ok(format!("Opening {}", app_name));
-            },
-            Err(e) => {
-                println!("Automation error: {}", e);
-                // Fallback to AI if automation fails
-            }
-        }
-    }
-
-    // 2. Process via AI Core
+    // Process via AI Core (handles everything: caching, detection, etc.)
     let ai_manager = state.ai_manager.lock().await;
     let response = ai_manager.process_input(input.clone()).await;
 
     // Execute Action if present
     if let Some(action) = &response.action {
-        match action.type_.as_str() {
+        let success = match action.type_.as_str() {
             "open_url" => {
                 let _ = commands::open_url(&action.data);
+                true
             },
             "shell_exec" => {
                 let _ = commands::execute_system_command(&action.data);
+                true
             },
-            "open_app" => {
-                let _ = Automation::open_app(&action.data);
-            },
-            "propose_learning" => {
-                // Frontend handles this by showing a modal
-            },
-            _ => {}
+            "open_app" => Automation::open_app(&action.data).is_ok(),
+            "propose_learning" => false,
+            _ => false
+        };
+        
+        // Auto-learn successful commands
+        if success {
+            ai_manager.learn_command(input.clone(), action.type_.clone(), action.data.clone());
         }
     }
 
-    // Speak Response
-    let _ = system_speak(response.text.clone());
+    // Async TTS (don't wait)
+    let text = response.text.clone();
+    tokio::spawn(async move { let _ = system_speak(text); });
 
-    // Save to History (SQLite for privacy of chat logs)
-    let _ = save_chat_message(app_handle.clone(), "user".to_string(), input);
-    let _ = save_chat_message(app_handle.clone(), "ai".to_string(), response.text.clone());
+    // Async history save (don't wait)
+    let inp = input.clone();
+    let resp = response.text.clone();
+    let handle = app_handle.clone();
+    tokio::spawn(async move {
+        let _ = save_chat_message(handle.clone(), "user".to_string(), inp);
+        let _ = save_chat_message(handle, "ai".to_string(), resp);
+    });
 
-    Ok(response.text)
+    Ok(response)
 }
 
 #[tauri::command]

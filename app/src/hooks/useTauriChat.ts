@@ -1,25 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-
-
-
-// Check if Tauri API is available
-const isTauriAvailable = () => {
-    return typeof window !== 'undefined' && window.__TAURI__ !== undefined;
-};
-
-// Dynamic import of Tauri API
-const getTauriInvoke = async () => {
-    if (!isTauriAvailable()) {
-        return null;
-    }
-    try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        return invoke;
-    } catch (error) {
-        console.error('Failed to load Tauri API:', error);
-        return null;
-    }
-};
+import { invoke } from '@tauri-apps/api/core';
 
 export interface Message {
     id?: number;
@@ -32,29 +12,19 @@ export function useTauriChat() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isListening, setIsListening] = useState(false);
-    const [invoke, setInvoke] = useState<typeof import('@tauri-apps/api/core').invoke | null>(null);
-
-    useEffect(() => {
-        getTauriInvoke().then((invokeFunc) => {
-            if (invokeFunc) {
-                setInvoke(() => invokeFunc);
-            }
-        });
-    }, []);
 
     const loadHistory = useCallback(async () => {
-        if (!invoke) {
-            console.log('Tauri API not available, skipping history load');
-            return;
-        }
-
         try {
             const history = await invoke('get_chat_history', { limit: 50 }) as Message[];
             setMessages(history);
         } catch (error) {
             console.error('Failed to load history:', error);
         }
-    }, [invoke]);
+    }, []);
+
+    useEffect(() => {
+        loadHistory();
+    }, [loadHistory]);
 
     // Define sendMessage first so it can be used by startListening
     const sendMessage = useCallback(async (content: string) => {
@@ -63,16 +33,12 @@ export function useTauriChat() {
         setIsLoading(true);
 
         try {
-            if (!invoke) {
-                throw new Error('Tauri API not available');
-            }
-
-            // Process via AI Core
-            const response = await invoke('process_voice_command', { text: content }) as any;
+            // Process via AI Core - returns AiResponse { text, action }
+            const response = await invoke('process_voice_command', { input: content }) as any;
 
             const aiMsg: Message = {
                 role: 'ai',
-                content: response.text,
+                content: response.text || response, // Handle both new and old format
                 timestamp: new Date().toISOString()
             };
 
@@ -88,14 +54,14 @@ export function useTauriChat() {
             console.error('Error processing message:', error);
             const errorMsg: Message = {
                 role: 'ai',
-                content: "Произошла ошибка при обработке команды. Убедитесь, что приложение запущено через Tauri.",
+                content: "Произошла ошибка при обработке команды: " + (error as Error).message,
                 timestamp: new Date().toISOString()
             };
             setMessages(prev => [...prev, errorMsg]);
         } finally {
             setIsLoading(false);
         }
-    }, [invoke]);
+    }, []);
 
     const startListening = useCallback(() => {
         if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
@@ -147,11 +113,10 @@ export function useTauriChat() {
         recognition.start();
     }, [sendMessage]);
 
+
     useEffect(() => {
-        if (invoke) {
-            loadHistory();
-        }
-    }, [invoke, loadHistory]);
+        loadHistory();
+    }, [loadHistory]);
 
     return {
         messages,
