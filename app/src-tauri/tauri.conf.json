@@ -49,7 +49,7 @@
             }
         ],
         "security": {
-            "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://atlas-sql-6922c7dbd75c58163c9555d5-y1vcwi.g.query.mongodb.net"
+            "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com https://atlas-sql-6922c7dbd75c58163c9555d5-y1vcwi.g.query.mongodb.net http://localhost:3000"
         }
     },
     "plugins": {

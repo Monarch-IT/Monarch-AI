@@ -88,7 +88,9 @@ export function useTauriChat() {
         };
 
         recognition.onresult = async (event: any) => {
-            const transcript = event.results[0][0].transcript;
+            const rawTranscript = event.results[0][0].transcript;
+            // Remove trailing punctuation (period, comma, etc.)
+            const transcript = rawTranscript.replace(/[.,!?;:]+$/g, '').trim();
             console.log('Recognized:', transcript);
 
             if (transcript) {

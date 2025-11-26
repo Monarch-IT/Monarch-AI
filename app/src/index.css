@@ -2,49 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg-primary: #000000;
-  --bg-secondary: #0a0a0a;
-  --bg-tertiary: #141414;
-  --text-normal: #F2E6FF;
-  --text-muted: #9966CC;
-  --accent: #9966CC;
-  --accent-hover: #b380ff;
-  --message-hover: #1f1f1f;
-}
+/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
+All colors MUST be HSL.
+*/
 
-body {
-  @apply bg-bg-primary text-text-normal font-sans antialiased overflow-hidden h-screen flex;
-}
+@layer base {
+  :root {
+    --background: 0 0% 0%;
+    --foreground: 270 100% 95%;
 
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-  @apply bg-bg-secondary;
-}
+    --card: 270 20% 5%;
+    --card-foreground: 270 100% 95%;
 
-::-webkit-scrollbar-thumb {
-  @apply bg-[#1a1b1e] rounded-full;
-}
+    --popover: 270 20% 5%;
+    --popover-foreground: 270 100% 95%;
 
-::-webkit-scrollbar-track {
-  @apply bg-bg-secondary;
-}
+    --primary: 270 100% 70%;
+    --primary-foreground: 0 0% 0%;
 
-/* Animations */
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
+    --secondary: 280 90% 50%;
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 270 30% 15%;
+    --muted-foreground: 270 50% 60%;
+
+    --accent: 285 100% 65%;
+    --accent-foreground: 0 0% 0%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 270 40% 20%;
+    --input: 270 40% 15%;
+    --ring: 270 100% 70%;
+
+    --radius: 0.75rem;
+
+    --cosmic-purple: 270 100% 70%;
+    --cosmic-violet: 280 90% 60%;
+    --cosmic-deep: 270 60% 20%;
+    --cosmic-glow: 270 100% 80%;
+    
+    --sidebar-background: 270 20% 5%;
+    --sidebar-foreground: 270 100% 90%;
+    --sidebar-primary: 270 100% 70%;
+    --sidebar-primary-foreground: 0 0% 0%;
+    --sidebar-accent: 270 30% 15%;
+    --sidebar-accent-foreground: 270 100% 90%;
+    --sidebar-border: 270 40% 20%;
+    --sidebar-ring: 270 100% 70%;
   }
-  50% {
-    opacity: 0.5;
-  }
 }
 
-@keyframes ping {
-  75%, 100% {
-    transform: scale(2);
-    opacity: 0;
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
   }
 }

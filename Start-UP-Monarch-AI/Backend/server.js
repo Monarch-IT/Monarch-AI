@@ -7,6 +7,10 @@ import fetch from 'node-fetch';
 import mongoose from 'mongoose';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { MONARCH_PROMPTS, getRandomPhrase } from './prompts/monarch-personality.mjs';
+import OpenAI from 'openai';
+import multer from 'multer';
+import fs from 'fs';
+import path from 'path';
 
 dotenv.config();
 
@@ -26,6 +30,30 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'AIzaSyDMNlqKJZXXEXAMPLE'; 
 
 // Initialize Gemini AI
 const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
+
+// Initialize OpenAI for Whisper STT
+const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY || 'sk-YOUR_KEY_HERE'
+});
+
+// Configure multer for audio uploads
+const upload = multer({
+    dest: 'uploads/',
+    limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit
+    fileFilter: (req, file, cb) => {
+        const allowedTypes = ['audio/wav', 'audio/mpeg', 'audio/mp3', 'audio/webm', 'audio/ogg'];
+        if (allowedTypes.includes(file.mimetype) || file.originalname.endsWith('.wav') || file.originalname.endsWith('.mp3')) {
+            cb(null, true);
+        } else {
+            cb(new Error('Invalid file type. Only audio files are allowed.'));
+        }
+    }
+});
+
+// Ensure uploads directory exists
+if (!fs.existsSync('uploads')) {
+    fs.mkdirSync('uploads');
+}
 
 // Middleware
 app.use(cors());
@@ -350,6 +378,7 @@ app.get('/', (req, res) => {
             ping: '/ping',
             chat: '/api/chat (POST)',
             tts: '/api/tts (POST)',
+            stt: '/api/stt (POST - multipart/form-data)',
             askForMore: '/api/ask-for-more (POST)',
             websocket: 'ws://[server-url]'
         }

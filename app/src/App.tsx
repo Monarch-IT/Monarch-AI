@@ -1,10 +1,6 @@
-import { Sidebar } from './components/Sidebar';
-import { ChatArea } from './components/ChatArea';
-import { InputArea } from './components/InputArea';
 import { HomePage } from './components/HomePage';
-import { useTauriChat } from './hooks/useTauriChat';
-import { Hash, AlertTriangle } from 'lucide-react';
-import { useState, Component } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
 // Error Boundary Component
@@ -50,52 +46,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
   }
 }
 
-function AppContent() {
-  const { messages, sendMessage, isLoading, isListening, startListening } = useTauriChat();
-  const [mode, setMode] = useState<'home' | 'chat'>('home');
-
-  const handleModeChange = (newMode: 'home' | 'chat') => {
-    setMode(newMode);
-  };
-
-  return (
-    <div className="flex h-screen bg-bg-primary text-text-normal overflow-hidden">
-      <Sidebar currentMode={mode} onModeChange={handleModeChange} />
-
-      <div className="flex-1 flex flex-col min-w-0 bg-bg-primary">
-        {/* Header - only show in chat mode */}
-        {mode === 'chat' && (
-          <div className="h-14 border-b border-purple-500/20 flex items-center px-6 shadow-sm shrink-0 bg-gradient-to-r from-bg-primary to-bg-secondary">
-            <div className="flex items-center gap-3 font-bold text-white">
-              <Hash className="text-purple-400 w-6 h-6" />
-              Chat
-            </div>
-            <div className="ml-auto text-xs text-purple-300">Monarch AI v1.0</div>
-          </div>
-        )}
-
-        {/* Main Content */}
-        {mode === 'home' ? (
-          <HomePage
-            onStartChat={() => handleModeChange('chat')}
-            isListening={isListening}
-            onStartListening={startListening}
-          />
-        ) : (
-          <>
-            <ChatArea messages={messages} />
-            <InputArea onSendMessage={sendMessage} isLoading={isLoading} />
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function App() {
   return (
     <ErrorBoundary>
-      <AppContent />
+      <HomePage />
     </ErrorBoundary>
   );
 }

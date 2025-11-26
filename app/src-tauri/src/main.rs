@@ -3,6 +3,8 @@
 mod ai_core;
 mod automation;
 mod commands;
+mod gemini;
+mod audio;
 
 use tauri::Manager;
 use std::process::Command;
@@ -34,6 +36,7 @@ struct UserSettings {
 // Tauri App State
 struct AppState {
     ai_manager: Mutex<AiManager>,
+    audio_recorder: Mutex<Option<audio::AudioRecorder>>,
 }
 
 // Initialize database
@@ -95,30 +98,77 @@ fn init_database(app_handle: &tauri::AppHandle) -> SqlResult<Connection> {
 
 // Tauri commands
 #[tauri::command]
-fn system_speak(text: String) -> Result<String, String> {
+fn greet(name: &str) -> String {
+    format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+#[tauri::command]
+fn system_speak(text: String, voice: Option<String>) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
         let escaped_text = text.replace("'", "''");
+        let voice_selection = if let Some(v) = voice {
+            format!("$s.SelectVoice('{}');", v)
+        } else {
+            String::new()
+        };
+        
         let ps_command = format!(
-            "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{}')",
+            "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; {} $s.Speak('{}')",
+            voice_selection,
             escaped_text
         );
         
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        
         Command::new("powershell")
-            .args(&["-Command", &ps_command])
+            .args(&["-WindowStyle", "Hidden", "-Command", &ps_command])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|e| e.to_string())?;
     }
     
     #[cfg(target_os = "macos")]
     {
-        Command::new("say")
-            .arg(&text)
-            .output()
-            .map_err(|e| e.to_string())?;
+        let mut cmd = Command::new("say");
+        cmd.arg(&text);
+        if let Some(v) = voice {
+            cmd.arg("-v").arg(v);
+        }
+        cmd.output().map_err(|e| e.to_string())?;
     }
     
     Ok("Success".to_string())
+}
+
+#[tauri::command]
+fn get_voices() -> Result<Vec<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        
+        let output = Command::new("powershell")
+            .args(&["-WindowStyle", "Hidden", "-Command", "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| e.to_string())?;
+            
+        let stdout = String::from_utf8(output.stdout).map_err(|e| e.to_string())?;
+        let voices: Vec<String> = stdout.lines().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        Ok(voices)
+    }
+    
+    #[cfg(target_os = "macos")]
+    {
+        Ok(vec!["Default".to_string()]) // Simplified for macOS
+    }
+    
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        Ok(vec![])
+    }
 }
 
 #[tauri::command]
@@ -128,27 +178,24 @@ fn system_notify(title: String, body: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn save_chat_message(app_handle: tauri::AppHandle, role: String, content: String) -> Result<String, String> {
-    let conn = init_database(&app_handle).map_err(|e| e.to_string())?;
-    let timestamp = chrono::Local::now().to_rfc3339();
-    
+fn save_chat_message(app_handle: tauri::AppHandle, role: String, content: String) -> Result<(), String> {
+    let app_dir = app_handle.path().app_data_dir().unwrap();
+    let db_path = app_dir.join("monarch.db");
+    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
     conn.execute(
-        "INSERT INTO chat_history (role, content, timestamp) VALUES (?1, ?2, ?3)",
-        [&role, &content, &timestamp],
+        "INSERT INTO chat_history (role, content, timestamp) VALUES (?1, ?2, datetime('now'))",
+        [&role, &content],
     ).map_err(|e| e.to_string())?;
-    
-    Ok("Message saved".to_string())
+    Ok(())
 }
 
 #[tauri::command]
-fn get_chat_history(app_handle: tauri::AppHandle, limit: i64) -> Result<Vec<ChatMessage>, String> {
-    let conn = init_database(&app_handle).map_err(|e| e.to_string())?;
-    
-    let mut stmt = conn.prepare(
-        "SELECT id, role, content, timestamp FROM chat_history ORDER BY id DESC LIMIT ?1"
-    ).map_err(|e| e.to_string())?;
-    
-    let messages = stmt.query_map([limit], |row| {
+fn get_chat_history(app_handle: tauri::AppHandle) -> Result<Vec<ChatMessage>, String> {
+    let app_dir = app_handle.path().app_data_dir().unwrap();
+    let db_path = app_dir.join("monarch.db");
+    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare("SELECT id, role, content, timestamp FROM chat_history ORDER BY timestamp ASC").map_err(|e| e.to_string())?;
+    let rows = stmt.query_map([], |row| {
         Ok(ChatMessage {
             id: row.get(0)?,
             role: row.get(1)?,
@@ -156,27 +203,27 @@ fn get_chat_history(app_handle: tauri::AppHandle, limit: i64) -> Result<Vec<Chat
             timestamp: row.get(3)?,
         })
     }).map_err(|e| e.to_string())?;
-    
-    let mut result = Vec::new();
-    for message in messages {
-        result.push(message.map_err(|e| e.to_string())?);
+    let mut history = Vec::new();
+    for row in rows {
+        history.push(row.map_err(|e| e.to_string())?);
     }
-    
-    result.reverse();
-    Ok(result)
+    Ok(history)
 }
 
 #[tauri::command]
-fn clear_chat_history(app_handle: tauri::AppHandle) -> Result<String, String> {
-    let conn = init_database(&app_handle).map_err(|e| e.to_string())?;
+fn clear_chat_history(app_handle: tauri::AppHandle) -> Result<(), String> {
+    let app_dir = app_handle.path().app_data_dir().unwrap();
+    let db_path = app_dir.join("monarch.db");
+    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM chat_history", []).map_err(|e| e.to_string())?;
-    Ok("History cleared".to_string())
+    Ok(())
 }
 
 #[tauri::command]
 fn get_settings(app_handle: tauri::AppHandle) -> Result<UserSettings, String> {
-    let conn = init_database(&app_handle).map_err(|e| e.to_string())?;
-    
+    let app_dir = app_handle.path().app_data_dir().unwrap();
+    let db_path = app_dir.join("monarch.db");
+    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
     let settings = conn.query_row(
         "SELECT id, theme, voice_enabled, ai_mode FROM user_settings LIMIT 1",
         [],
@@ -184,36 +231,24 @@ fn get_settings(app_handle: tauri::AppHandle) -> Result<UserSettings, String> {
             Ok(UserSettings {
                 id: row.get(0)?,
                 theme: row.get(1)?,
-                voice_enabled: row.get::<_, i64>(2)? == 1,
+                voice_enabled: row.get::<_, i32>(2)? != 0,
                 ai_mode: row.get(3)?,
             })
         },
     ).map_err(|e| e.to_string())?;
-    
     Ok(settings)
 }
 
 #[tauri::command]
-fn update_settings(app_handle: tauri::AppHandle, theme: String, voice_enabled: bool, ai_mode: String) -> Result<String, String> {
-    let conn = init_database(&app_handle).map_err(|e| e.to_string())?;
-    
+fn update_settings(app_handle: tauri::AppHandle, theme: String, voice_enabled: bool, ai_mode: String) -> Result<(), String> {
+    let app_dir = app_handle.path().app_data_dir().unwrap();
+    let db_path = app_dir.join("monarch.db");
+    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
     conn.execute(
-        "UPDATE user_settings SET theme = ?1, voice_enabled = ?2, ai_mode = ?3 WHERE id = 1",
-        [&theme, &(if voice_enabled { "1".to_string() } else { "0".to_string() }), &ai_mode],
+        "UPDATE user_settings SET theme = ?1, voice_enabled = ?2, ai_mode = ?3 WHERE id = (SELECT id FROM user_settings LIMIT 1)",
+        [&theme, if voice_enabled { "1" } else { "0" }, &ai_mode],
     ).map_err(|e| e.to_string())?;
-    
-    Ok("Settings updated".to_string())
-}
-
-#[tauri::command]
-async fn start_voice_listening() -> Result<AiResponse, String> {
-    // In a real implementation, this would trigger STT
-    // For now, we return a placeholder to indicate listening started
-    // The frontend should use Web Speech API or similar
-    Ok(AiResponse {
-        text: "".to_string(),
-        action: None,
-    })
+    Ok(())
 }
 
 #[tauri::command]
@@ -252,7 +287,7 @@ async fn process_voice_command(
 
     // Async TTS (don't wait)
     let text = response.text.clone();
-    tokio::spawn(async move { let _ = system_speak(text); });
+    tokio::spawn(async move { let _ = system_speak(text, None); });
 
     // Async history save (don't wait)
     let inp = input.clone();
@@ -300,6 +335,97 @@ async fn learn_command(
     Ok(())
 }
 
+#[tauri::command]
+async fn start_voice_listening(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    // Stub for now, as frontend handles listening mostly
+    Ok(())
+}
+
+#[tauri::command]
+async fn start_recording(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut recorder_lock = state.audio_recorder.lock().await;
+    
+    let mut recorder = audio::AudioRecorder::new();
+    recorder.start_recording()?;
+    
+    *recorder_lock = Some(recorder);
+    
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_recording_and_transcribe(
+    state: tauri::State<'_, AppState>
+) -> Result<String, String> {
+    let mut recorder_lock = state.audio_recorder.lock().await;
+    
+    let recorder = recorder_lock.take().ok_or("No active recording")?;
+    
+    // Save to temp file
+    let temp_path = std::env::temp_dir().join("monarch_recording.wav");
+    let temp_path_str = temp_path.to_str().ok_or("Invalid path")?;
+    
+    drop(recorder_lock); // Release lock before stopping
+    
+    let mut rec = recorder;
+    rec.stop_recording(temp_path_str)?;
+    
+    // Send to server for transcription
+    let client = reqwest::Client::new();
+    
+    // Read file into bytes
+    let audio_bytes = std::fs::read(&temp_path).map_err(|e| e.to_string())?;
+    
+    let part = reqwest::multipart::Part::bytes(audio_bytes)
+        .file_name("recording.wav")
+        .mime_str("audio/wav")
+        .map_err(|e| e.to_string())?;
+    
+    let form = reqwest::multipart::Form::new()
+        .part("audio", part);
+    
+    let response = client
+        .post("http://localhost:3000/api/stt")
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| format!("Server error: {}", e))?;
+    
+    if !response.status().is_success() {
+        return Err(format!("Server returned error: {}", response.status()));
+    }
+    
+    let result: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+    let text = result["text"].as_str().ok_or("No text in response")?.to_string();
+    
+    // Clean up temp file
+    let _ = std::fs::remove_file(temp_path);
+    
+    Ok(text)
+}
+
+#[tauri::command]
+async fn chat_with_ai(message: String, context: Option<String>) -> Result<String, String> {
+    // 1. Ask Gemini with context
+    let ai_response = gemini::ask_gemini(&message, context.as_deref()).await?;
+
+    // 2. Speak the response (async)
+    let response_text = ai_response.response.clone();
+    tokio::spawn(async move {
+        let _ = system_speak(response_text, None);
+    });
+
+    // 3. Execute command if present
+    if ai_response.r#type == "action" {
+        if let (Some(cmd), Some(target)) = (ai_response.command, ai_response.target) {
+            gemini::execute_smart_command(&cmd, &target)?;
+        }
+    }
+
+    // 4. Return text to frontend
+    Ok(ai_response.response)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -307,43 +433,24 @@ fn main() {
             let app_handle = app.handle();
             
             // Initialize Database
-            let app_dir = app_handle.path().app_data_dir().unwrap();
-            std::fs::create_dir_all(&app_dir).unwrap();
-            let db_path = app_dir.join("monarch.db");
-            
-            let conn = Connection::open(&db_path).unwrap();
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS chat_history (
-                    id INTEGER PRIMARY KEY,
-                    role TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-                )",
-                [],
-            ).unwrap();
-            
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS learned_commands (
-                    trigger_phrase TEXT PRIMARY KEY,
-                    action_type TEXT NOT NULL,
-                    action_data TEXT NOT NULL
-                )",
-                [],
-            ).unwrap();
+            let _ = init_database(&app_handle);
 
             // Initialize AI Manager (Async)
             tauri::async_runtime::block_on(async {
                 let ai_manager = AiManager::new(&app_handle).await;
                 app.manage(AppState {
                     ai_manager: tokio::sync::Mutex::new(ai_manager),
+                    audio_recorder: tokio::sync::Mutex::new(None),
                 });
             });
 
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            system_speak,
-            system_notify,
+            greet, 
+            system_speak, 
+            get_voices,
+            system_notify, 
             save_chat_message,
             get_chat_history,
             clear_chat_history,
@@ -351,7 +458,12 @@ fn main() {
             update_settings,
             process_voice_command,
             learn_command,
-            start_voice_listening
+            start_voice_listening,
+            chat_with_ai,
+            start_recording,
+            stop_recording_and_transcribe,
+            open_url,
+            execute_system_command
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
