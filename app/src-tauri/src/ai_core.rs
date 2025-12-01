@@ -27,9 +27,21 @@ impl AiManager {
         let app_dir = app_handle.path().app_data_dir().unwrap();
         let db_path = app_dir.join("monarch.db").to_str().unwrap().to_string();
         
+        // Try to connect to MongoDB (Cloud)
+        let mongo_client = match mongodb::Client::with_uri_str("mongodb+srv://monarch:monarch@cluster0.mongodb.net/?retryWrites=true&w=majority").await {
+            Ok(client) => {
+                println!("✅ Connected to MongoDB Cloud");
+                Some(client)
+            },
+            Err(e) => {
+                println!("⚠️ Offline Mode: MongoDB not available ({})", e);
+                None
+            }
+        };
+
         let mut manager = Self { 
             db_path, 
-            mongo_client: None,
+            mongo_client,
             command_cache: Mutex::new(HashMap::new()),
         };
         

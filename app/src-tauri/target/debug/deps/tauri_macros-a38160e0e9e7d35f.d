@@ -1,0 +1,12 @@
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\tauri_macros-a38160e0e9e7d35f.d: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\mod.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\handler.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\wrapper.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\menu.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\mobile.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\runtime.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\context.rs
+
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\tauri_macros-a38160e0e9e7d35f.dll: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\mod.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\handler.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\wrapper.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\menu.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\mobile.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\runtime.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\context.rs
+
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\lib.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\mod.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\handler.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\command\wrapper.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\menu.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\mobile.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\runtime.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-macros-2.5.1\src\context.rs:

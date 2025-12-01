@@ -1,0 +1,13 @@
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\quote-d44ca3841e08de36.d: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ext.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\format.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ident_fragment.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\to_tokens.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\runtime.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\spanned.rs
+
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\libquote-d44ca3841e08de36.rlib: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ext.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\format.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ident_fragment.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\to_tokens.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\runtime.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\spanned.rs
+
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\libquote-d44ca3841e08de36.rmeta: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ext.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\format.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ident_fragment.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\to_tokens.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\runtime.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\spanned.rs
+
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\lib.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ext.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\format.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\ident_fragment.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\to_tokens.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\runtime.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\quote-1.0.42\src\spanned.rs:

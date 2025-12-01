@@ -1,0 +1,12 @@
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\vosk-4e553bd679ceeb52.d: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\log.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\models\mod.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\models\sequential.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\mod.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\errors.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\results.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\sequential.rs
+
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\libvosk-4e553bd679ceeb52.rmeta: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\log.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\models\mod.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\models\sequential.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\mod.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\errors.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\results.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\sequential.rs
+
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\lib.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\log.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\models\mod.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\models\sequential.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\mod.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\errors.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\results.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\vosk-0.3.1\src\recognition\sequential.rs:

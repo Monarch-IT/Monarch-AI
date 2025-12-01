@@ -5,6 +5,7 @@ import { StarCrown } from './StarCrown';
 import { VoiceStatus } from './VoiceStatus';
 import { ChatMode } from './ChatMode';
 import { invoke } from '@tauri-apps/api/core';
+import { soundPlayer } from '../utils/soundPlayer';
 
 export function HomePage() {
     const [mode, setMode] = useState<'voice' | 'chat'>('voice');
@@ -13,12 +14,15 @@ export function HomePage() {
     const [transcript, setTranscript] = useState('');
     const [sessionActive, setSessionActive] = useState(false);
     const [sessionContext, setSessionContext] = useState<string[]>([]);
+    const [audioLevel, setAudioLevel] = useState(0);
     const sessionTimerRef = useRef<number | null>(null);
-
     const recognition = useRef<any>(null);
+    const audioContextRef = useRef<AudioContext | null>(null);
+    const analyserRef = useRef<AnalyserNode | null>(null);
+    const animationFrameRef = useRef<number | null>(null);
 
+    // Initialize Web Speech API
     useEffect(() => {
-        // Initialize Web Speech API
         if ('webkitSpeechRecognition' in window) {
             recognition.current = new (window as any).webkitSpeechRecognition();
             recognition.current.continuous = true;
@@ -31,19 +35,19 @@ export function HomePage() {
                 setTranscript(transcriptText);
 
                 if (event.results[current].isFinal) {
-                    // Check for wake word "монарх"
+                    console.log('Final transcript:', transcriptText);
+
+                    // Check for wake word
                     if (!isAwake && !sessionActive) {
-                        if (transcriptText.includes('монарх')) {
-                            console.log('Wake word detected!');
+                        if (transcriptText.includes('монарх') || transcriptText.includes('monarch')) {
+                            console.log('✅ Wake word detected!');
                             setIsAwake(true);
                             setSessionActive(true);
-                            // Speak acknowledgment
-                            invoke('system_speak', { text: 'Слушаю вас' });
-                            // Start session timer
+                            soundPlayer.play('greet');
                             startSessionTimer();
                         }
                     } else {
-                        // Already awake, process command
+                        // Process command
                         handleVoiceCommand(transcriptText);
                     }
                 }
@@ -51,15 +55,22 @@ export function HomePage() {
 
             recognition.current.onerror = (event: any) => {
                 console.error('Speech recognition error:', event.error);
+                if (event.error === 'no-speech' || event.error === 'audio-capture') {
+                    // Don't stop on these errors, just log
+                    return;
+                }
                 setIsListening(false);
             };
 
             recognition.current.onend = () => {
+                console.log('Recognition ended, isListening:', isListening);
+                // Auto-restart if still listening
                 if (isListening) {
-                    // Always restart recognition when listening
-                    recognition.current.start();
-                } else {
-                    setIsListening(false);
+                    try {
+                        recognition.current.start();
+                    } catch (e) {
+                        console.error('Failed to restart recognition:', e);
+                    }
                 }
             };
         }
@@ -68,61 +79,87 @@ export function HomePage() {
             if (sessionTimerRef.current) {
                 clearTimeout(sessionTimerRef.current);
             }
+            if (animationFrameRef.current) {
+                cancelAnimationFrame(animationFrameRef.current);
+            }
         };
-    }, [isListening, isAwake, sessionActive]);
+    }, []);
+
+    // Initialize audio visualization
+    useEffect(() => {
+        if (isListening && !audioContextRef.current) {
+            navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(stream => {
+                    audioContextRef.current = new AudioContext();
+                    analyserRef.current = audioContextRef.current.createAnalyser();
+                    const source = audioContextRef.current.createMediaStreamSource(stream);
+                    source.connect(analyserRef.current);
+                    analyserRef.current.fftSize = 256;
+
+                    const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+
+                    const updateAudioLevel = () => {
+                        if (analyserRef.current && isListening) {
+                            analyserRef.current.getByteFrequencyData(dataArray);
+                            const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
+                            setAudioLevel(average / 255);
+                            animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
+                        }
+                    };
+
+                    updateAudioLevel();
+                })
+                .catch(err => console.error('Microphone access error:', err));
+        } else if (!isListening && audioContextRef.current) {
+            if (animationFrameRef.current) {
+                cancelAnimationFrame(animationFrameRef.current);
+            }
+            audioContextRef.current.close();
+            audioContextRef.current = null;
+            analyserRef.current = null;
+            setAudioLevel(0);
+        }
+    }, [isListening]);
 
     const startSessionTimer = () => {
-        // Clear existing timer
         if (sessionTimerRef.current) {
             clearTimeout(sessionTimerRef.current);
         }
 
-        // Set new timer for 15 seconds
         sessionTimerRef.current = setTimeout(async () => {
-            // Session timeout - say farewell
             try {
                 await invoke('chat_with_ai', {
-                    message: "ЗАВЕРШИТЬ_СЕССИЮ",
+                    message: "До свидания",
                     context: sessionContext.join('\n')
                 });
             } catch (error) {
                 console.error('Farewell error:', error);
             }
 
-            // Reset session
             setSessionActive(false);
             setSessionContext([]);
             setIsAwake(false);
-        }, 15000); // 15 seconds
+        }, 15000);
     };
 
     const handleVoiceCommand = async (command: string) => {
-        // Remove trailing period added by Web Speech API
-        const cleanCommand = command.trim().replace(/\.+$/, '');
-        console.log('Voice command:', cleanCommand);
+        console.log('Processing command:', command);
 
-        // Add to session context
-        const newContext = [...sessionContext, `User: ${cleanCommand}`];
-        setSessionContext(newContext);
+        // Reset session timer
+        startSessionTimer();
+
+        // Add to context
+        setSessionContext(prev => [...prev, `User: ${command}`]);
 
         try {
-            // Build context string
-            const contextStr = newContext.join('\n');
-
-            // Call AI with context
-            const response = await invoke('chat_with_ai', {
-                message: cleanCommand,
-                context: contextStr || null
-            }) as string;
+            // Send to backend AI
+            const response = await invoke<string>('chat_with_ai', {
+                message: command,
+                context: sessionContext.join('\n')
+            });
 
             console.log('AI Response:', response);
-
-            // Add AI response to context
-            setSessionContext([...newContext, `AI: ${response}`]);
-
-            // Start/restart session timer (15 seconds)
-            startSessionTimer();
-
+            setSessionContext(prev => [...prev, `AI: ${response}`]);
         } catch (error) {
             console.error('AI Error:', error);
         }
@@ -130,30 +167,34 @@ export function HomePage() {
         setTranscript('');
     };
 
-    const handleToggle = useCallback(() => {
+    const handleToggle = () => {
         if (!recognition.current) {
             alert('Распознавание речи не поддерживается в вашем браузере');
             return;
         }
 
-        setIsListening(prev => {
-            if (prev) {
-                // Stopping
-                recognition.current.stop();
-                setSessionActive(false);
-                setSessionContext([]);
-                setIsAwake(false);
-                if (sessionTimerRef.current) {
-                    clearTimeout(sessionTimerRef.current);
-                }
-                return false;
-            } else {
-                // Starting
-                recognition.current.start();
-                return true;
+        if (isListening) {
+            // Stop listening
+            console.log('Stopping recognition...');
+            recognition.current.stop();
+            setIsListening(false);
+            setSessionActive(false);
+            setSessionContext([]);
+            setIsAwake(false);
+            if (sessionTimerRef.current) {
+                clearTimeout(sessionTimerRef.current);
             }
-        });
-    }, []);
+        } else {
+            // Start listening
+            console.log('Starting recognition...');
+            try {
+                recognition.current.start();
+                setIsListening(true);
+            } catch (e) {
+                console.error('Failed to start recognition:', e);
+            }
+        }
+    };
 
     if (mode === 'chat') {
         return (
@@ -170,49 +211,47 @@ export function HomePage() {
     }
 
     return (
-        <div className="relative min-h-screen overflow-hidden bg-black">
-            {/* Particle Background */}
+        <div className="relative min-h-screen bg-gradient-to-br from-gray-900 via-purple-900/20 to-gray-900 overflow-hidden">
             <ParticleNetwork />
 
-            {/* Star Crown Animation */}
-            <StarCrown isListening={!!isListening} />
-
-            {/* Chat Toggle Button (Top Right) */}
-            <button
-                onClick={() => setMode('chat')}
-                className="fixed top-6 right-6 z-50 p-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-sm transition-all text-white hover:scale-105 active:scale-95"
-            >
-                <MessageSquare className="w-5 h-5" />
-            </button>
-
-            <div className="relative z-10 flex items-center justify-center min-h-screen">
-                <div className="text-center space-y-4 px-4">
-                    <h1 className="text-6xl md:text-8xl font-bold text-white tracking-wider animate-fade-in drop-shadow-2xl">
-                        MONARCH
-                    </h1>
-                    <p className="text-xl text-muted-foreground animate-fade-in" style={{ animationDelay: '0.2s' }}>
-                        Голосовой ассистент нового поколения
-                    </p>
-                    {!isAwake && isListening && (
-                        <p className="text-sm text-gray-400 animate-pulse">
-                            Скажите "Монарх" для активации...
+            <div className="relative z-10 flex flex-col items-center justify-center min-h-screen p-8">
+                <div className="text-center space-y-12">
+                    {/* Title with voice-reactive crown */}
+                    <div className="relative">
+                        <StarCrown audioLevel={audioLevel} />
+                        <h1 className="text-7xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 bg-clip-text text-transparent mb-4 animate-pulse-slow">
+                            MONARCH
+                        </h1>
+                        <p className="text-purple-300/80 text-lg tracking-widest">
+                            Голосовой ассистент нового поколения
                         </p>
-                    )}
+                    </div>
+
+                    {/* Voice Status */}
+                    <VoiceStatus
+                        isListening={isListening}
+                        isAwake={isAwake}
+                        transcript={transcript}
+                        onToggle={handleToggle}
+                    />
+
+                    {/* Session Status */}
                     {sessionActive && (
-                        <p className="text-sm text-purple-400 animate-pulse">
-                            Сессия активна • Жду следующей команды...
-                        </p>
+                        <div className="text-green-400 text-sm animate-fade-in">
+                            ✓ Сессия активна
+                        </div>
                     )}
+
+                    {/* Mode Switch */}
+                    <button
+                        onClick={() => setMode('chat')}
+                        className="px-6 py-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-sm transition-all text-white hover:scale-105 active:scale-95 flex items-center gap-2 mx-auto"
+                    >
+                        <MessageSquare className="w-5 h-5" />
+                        Чат-режим
+                    </button>
                 </div>
             </div>
-
-            {/* Voice Status Bar (Bottom) */}
-            <VoiceStatus
-                isListening={isListening}
-                isAwake={isAwake || sessionActive}
-                transcript={transcript}
-                onToggle={handleToggle}
-            />
         </div>
     );
 }

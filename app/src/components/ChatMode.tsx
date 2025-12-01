@@ -51,7 +51,7 @@ export function ChatMode({ onBack }: ChatModeProps) {
             console.error('AI Error:', error);
             const errorMessage: Message = {
                 role: 'assistant',
-                content: `Ошибка: ${error}. Проверьте подключение к интернету.`
+                content: `Ошибка: ${error}. Убедитесь, что Ollama запущен и модель Mistral загружена.`
             };
             setMessages(prev => [...prev, errorMessage]);
         } finally {

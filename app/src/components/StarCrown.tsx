@@ -2,11 +2,10 @@ import { useEffect, useRef } from 'react';
 import { Crown } from 'lucide-react';
 
 interface StarCrownProps {
-    audioData?: Uint8Array;
-    isListening: boolean;
+    audioLevel?: number; // 0-1 range
 }
 
-export const StarCrown = ({ audioData, isListening }: StarCrownProps) => {
+export const StarCrown = ({ audioLevel = 0 }: StarCrownProps) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const animationRef = useRef<number | undefined>(undefined);
 
@@ -78,8 +77,9 @@ export const StarCrown = ({ audioData, isListening }: StarCrownProps) => {
                 const x2 = centerX + Math.cos(angle2) * baseRadius;
                 const y2 = centerY + Math.sin(angle2) * baseRadius;
 
-                ctx.strokeStyle = 'rgba(168, 85, 247, 0.3)';
-                ctx.lineWidth = 2;
+                const lineOpacity = 0.3 + audioLevel * 0.4;
+                ctx.strokeStyle = `rgba(168, 85, 247, ${lineOpacity})`;
+                ctx.lineWidth = 2 + audioLevel * 2;
                 ctx.beginPath();
                 ctx.moveTo(x1, y1);
                 ctx.lineTo(x2, y2);
@@ -90,14 +90,11 @@ export const StarCrown = ({ audioData, isListening }: StarCrownProps) => {
             for (let i = 0; i < starCount; i++) {
                 const angle = (i * 2 * Math.PI) / starCount + rotation;
 
-                // Get audio amplitude for this star
-                let amplitude = 0;
-                if (audioData && isListening) {
-                    const dataIndex = Math.floor((i / starCount) * audioData.length);
-                    amplitude = audioData[dataIndex] / 255;
-                }
+                // Pulse based on audio level and time
+                const timePulse = Math.sin(time * 0.002 + i) * 0.2;
+                const audioPulse = audioLevel * 0.8;
+                const pulse = timePulse + audioPulse;
 
-                const pulse = Math.sin(time * 0.002 + i) * 0.2 + amplitude * 0.8;
                 const radius = baseRadius + pulse * 30;
 
                 const x = centerX + Math.cos(angle) * radius;
@@ -106,17 +103,18 @@ export const StarCrown = ({ audioData, isListening }: StarCrownProps) => {
                 drawStar(x, y, 8 + pulse * 5, 0.8 + pulse * 0.2, pulse);
             }
 
-            // Draw center glow
+            // Draw center glow (reacts to audio)
+            const glowSize = 60 + audioLevel * 40;
             const centerGradient = ctx.createRadialGradient(
                 centerX, centerY, 0,
-                centerX, centerY, 60
+                centerX, centerY, glowSize
             );
-            centerGradient.addColorStop(0, 'rgba(168, 85, 247, 0.5)');
+            centerGradient.addColorStop(0, `rgba(168, 85, 247, ${0.5 + audioLevel * 0.3})`);
             centerGradient.addColorStop(1, 'rgba(168, 85, 247, 0)');
 
             ctx.fillStyle = centerGradient;
             ctx.beginPath();
-            ctx.arc(centerX, centerY, 60, 0, Math.PI * 2);
+            ctx.arc(centerX, centerY, glowSize, 0, Math.PI * 2);
             ctx.fill();
 
             animationRef.current = requestAnimationFrame(animate);
@@ -129,7 +127,7 @@ export const StarCrown = ({ audioData, isListening }: StarCrownProps) => {
                 cancelAnimationFrame(animationRef.current);
             }
         };
-    }, [audioData, isListening]);
+    }, [audioLevel]);
 
     return (
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-0">
@@ -143,8 +141,7 @@ export const StarCrown = ({ audioData, isListening }: StarCrownProps) => {
                 <div className="absolute inset-0 flex items-center justify-center">
                     <Crown
                         size={60}
-                        className={`text-purple-500 transition-all duration-300 ${isListening ? 'animate-pulse scale-110' : 'scale-100'
-                            }`}
+                        className={`text-purple-500 transition-all duration-300 ${audioLevel > 0.1 ? 'animate-pulse scale-110' : 'scale-100'}`}
                         strokeWidth={1.5}
                     />
                 </div>

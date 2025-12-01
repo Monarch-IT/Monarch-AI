@@ -1,0 +1,3 @@
+Set WshShell = CreateObject("WScript.Shell") 
+WshShell.Run "ollama serve", 0
+Set WshShell = Nothing
