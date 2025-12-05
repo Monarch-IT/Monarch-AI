@@ -1,2 +1,0 @@
-cargo:rustc-link-search=D:\Custom\Monarch-AI-Tools\vosk-win64-0.3.45
-cargo:rustc-link-lib=libvosk

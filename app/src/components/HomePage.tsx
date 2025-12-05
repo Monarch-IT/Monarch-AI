@@ -1,11 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { ParticleNetwork } from './ParticleNetwork';
 import { StarCrown } from './StarCrown';
 import { VoiceStatus } from './VoiceStatus';
 import { ChatMode } from './ChatMode';
 import { invoke } from '@tauri-apps/api/core';
-import { soundPlayer } from '../utils/soundPlayer';
 
 export function HomePage() {
     const [mode, setMode] = useState<'voice' | 'chat'>('voice');
@@ -31,19 +30,32 @@ export function HomePage() {
 
             recognition.current.onresult = (event: any) => {
                 const current = event.resultIndex;
-                const transcriptText = event.results[current][0].transcript.toLowerCase();
+                // Remove punctuation and convert to lowercase
+                const transcriptText = event.results[current][0].transcript
+                    .toLowerCase()
+                    .replace(/[.,!?;:]/g, '') // Убираем точки и другие знаки
+                    .trim();
                 setTranscript(transcriptText);
 
                 if (event.results[current].isFinal) {
                     console.log('Final transcript:', transcriptText);
 
-                    // Check for wake word
+                    // Check for wake word with Levenshtein
+                    const wakeWords = ['монарх', 'monarch'];
+                    const isWakeWord = wakeWords.some(word => {
+                        if (transcriptText.includes(word)) return true;
+                        // Fuzzy match
+                        const distance = levenshteinDistance(transcriptText, word);
+                        return distance <= 2; // Allow 2 errors
+                    });
+
                     if (!isAwake && !sessionActive) {
-                        if (transcriptText.includes('монарх') || transcriptText.includes('monarch')) {
+                        if (isWakeWord) {
                             console.log('✅ Wake word detected!');
                             setIsAwake(true);
                             setSessionActive(true);
-                            soundPlayer.play('greet');
+                            // Используем системный голос через бэкенд
+                            invoke('system_speak', { text: 'Слушаю вас', voice: null });
                             startSessionTimer();
                         }
                     } else {
@@ -52,6 +64,8 @@ export function HomePage() {
                     }
                 }
             };
+
+
 
             recognition.current.onerror = (event: any) => {
                 console.error('Speech recognition error:', event.error);
@@ -85,24 +99,48 @@ export function HomePage() {
         };
     }, []);
 
-    // Initialize audio visualization
+    // Initialize audio visualization with self-listening filter
     useEffect(() => {
         if (isListening && !audioContextRef.current) {
-            navigator.mediaDevices.getUserMedia({ audio: true })
+            navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: true,  // Фильтр эха
+                    noiseSuppression: true,  // Подавление шума
+                    autoGainControl: true    // Автоматическое усиление
+                }
+            })
                 .then(stream => {
                     audioContextRef.current = new AudioContext();
                     analyserRef.current = audioContextRef.current.createAnalyser();
                     const source = audioContextRef.current.createMediaStreamSource(stream);
                     source.connect(analyserRef.current);
                     analyserRef.current.fftSize = 256;
+                    analyserRef.current.smoothingTimeConstant = 0.8;
 
                     const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+                    let isSpeaking = false;
+                    const VOICE_THRESHOLD = 30; // Порог для определения речи
 
                     const updateAudioLevel = () => {
                         if (analyserRef.current && isListening) {
                             analyserRef.current.getByteFrequencyData(dataArray);
                             const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
-                            setAudioLevel(average / 255);
+
+                            // Фильтр самопрослушивания: игнорируем низкий уровень
+                            if (average > VOICE_THRESHOLD) {
+                                if (!isSpeaking) {
+                                    isSpeaking = true;
+                                    console.log('🎤 Voice detected');
+                                }
+                                setAudioLevel(average / 255);
+                            } else {
+                                if (isSpeaking) {
+                                    isSpeaking = false;
+                                    console.log('🔇 Voice stopped');
+                                }
+                                setAudioLevel(0);
+                            }
+
                             animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
                         }
                     };
@@ -255,3 +293,34 @@ export function HomePage() {
         </div>
     );
 }
+
+// Levenshtein distance function
+const levenshteinDistance = (a: string, b: string) => {
+    if (a.length === 0) return b.length;
+    if (b.length === 0) return a.length;
+
+    const matrix = [];
+
+    for (let i = 0; i <= b.length; i++) {
+        matrix[i] = [i];
+    }
+
+    for (let j = 0; j <= a.length; j++) {
+        matrix[0][j] = j;
+    }
+
+    for (let i = 1; i <= b.length; i++) {
+        for (let j = 1; j <= a.length; j++) {
+            if (b.charAt(i - 1) === a.charAt(j - 1)) {
+                matrix[i][j] = matrix[i - 1][j - 1];
+            } else {
+                matrix[i][j] = Math.min(
+                    matrix[i - 1][j - 1] + 1,
+                    Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1)
+                );
+            }
+        }
+    }
+
+    return matrix[b.length][a.length];
+};

@@ -1,7 +1,0 @@
-D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\servo_arc-948128c6be5c0fe5.d: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\servo_arc-0.2.0\lib.rs
-
-D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\libservo_arc-948128c6be5c0fe5.rlib: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\servo_arc-0.2.0\lib.rs
-
-D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\libservo_arc-948128c6be5c0fe5.rmeta: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\servo_arc-0.2.0\lib.rs
-
-D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\servo_arc-0.2.0\lib.rs:

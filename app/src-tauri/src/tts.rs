@@ -1,38 +1,61 @@
-pub struct TtsEngine;
+use std::process::Command;
+use std::os::windows::process::CommandExt;
+
+pub struct TtsEngine {
+    rate: i32,
+    volume: i32,
+}
 
 impl TtsEngine {
     pub fn new() -> Self {
-        println!("🔊 System TTS initialized");
-        Self
+        println!("🔊 Windows SAPI TTS initialized");
+        Self {
+            rate: 0,      // Нормальная скорость
+            volume: 100,  // Максимальная громкость
+        }
     }
 
     pub async fn speak(&self, text: &str) -> Result<(), String> {
-        // Always use System TTS
-        self.speak_system(text)
-    }
-
-    fn speak_system(&self, text: &str) -> Result<(), String> {
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            
-            let escaped_text = text.replace("'", "''").replace("\"", "\\\"");
-            let ps_command = format!(
-                "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak('{}')",
-                escaped_text
-            );
-            
-            // Use spawn instead of output for non-blocking execution
-            std::process::Command::new("powershell")
-                .args(&["-WindowStyle", "Hidden", "-Command", &ps_command])
-                .creation_flags(CREATE_NO_WINDOW)
-                .spawn()
-                .map_err(|e| e.to_string())?;
-                
-            println!("🔊 System TTS: {}", text);
+        if text.is_empty() {
+            return Ok(());
         }
 
+        // Экранируем одинарные кавычки для PowerShell
+        let escaped_text = text.replace("'", "''");
+
+        let script = format!(
+            r#"Add-Type -AssemblyName System.Speech
+$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+
+# Выбираем мужской голос (если доступен)
+$voices = $synth.GetInstalledVoices()
+$maleVoice = $voices | Where-Object {{ $_.VoiceInfo.Gender -eq 'Male' }} | Select-Object -First 1
+if ($maleVoice) {{
+    $synth.SelectVoice($maleVoice.VoiceInfo.Name)
+}}
+
+$synth.Rate = {}
+$synth.Volume = {}
+$synth.Speak('{}')
+"#,
+            self.rate, self.volume, escaped_text
+        );
+
+        Command::new("powershell")
+            .args(&["-NoProfile", "-Command", &script])
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
+            .spawn()
+            .map_err(|e| format!("Failed to speak: {}", e))?;
+
+        println!("🔊 Speaking: {}", text);
         Ok(())
+    }
+
+    pub fn set_rate(&mut self, rate: i32) {
+        self.rate = rate.clamp(-10, 10);
+    }
+
+    pub fn set_volume(&mut self, volume: i32) {
+        self.volume = volume.clamp(0, 100);
     }
 }

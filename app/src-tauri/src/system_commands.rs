@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command as StdCommand;
 
@@ -18,6 +19,7 @@ pub fn open_file(path: &str) -> Result<String, String> {
     {
         StdCommand::new("cmd")
             .args(&["/C", "start", "", path])
+            .creation_flags(0x08000000)
             .spawn()
             .map_err(|e| format!("Failed to open file: {}", e))?;
     }
@@ -27,20 +29,32 @@ pub fn open_file(path: &str) -> Result<String, String> {
 
 // Volume Control
 pub fn set_volume(level: u32) -> Result<String, String> {
-    if level > 100 {
-        return Err("Volume must be 0-100".to_string());
-    }
+    let level = level.min(100);
 
     #[cfg(target_os = "windows")]
     {
+        // PowerShell script to set absolute volume using CoreAudioApi (via WScript/C# approach is complex,
+        // using a simpler approach: NirCmd is best but unavailable.
+        // We will use a calculated number of keypresses relative to 0 by muting first).
+        //
+        // Strategy: Mute (to 0 state effectively if we could), but Mute is a toggle.
+        // Better Strategy: Send VolumeDown 50 times (to ensure 0), then VolumeUp 'level/2' times (assuming 2% per step).
+        // Windows default step is usually 2%. So 50 steps = 100%.
+
+        let steps = (level as f32 / 2.0).ceil() as i32;
+
         let script = format!(
-            "$obj = New-Object -ComObject WScript.Shell; $obj.SendKeys([char]174); Start-Sleep -Milliseconds 50; $obj.SendKeys([char]175); for($i=0;$i-lt{};$i++){{$obj.SendKeys([char]175);Start-Sleep -Milliseconds 10}}",
-            level
+            "$obj = New-Object -ComObject WScript.Shell; \
+             for($i=0; $i -lt 50; $i++) {{ $obj.SendKeys([char]174) }}; \
+             Start-Sleep -Milliseconds 100; \
+             for($i=0; $i -lt {}; $i++) {{ $obj.SendKeys([char]175) }}",
+            steps
         );
 
         StdCommand::new("powershell")
             .args(&["-Command", &script])
-            .output()
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
+            .spawn()
             .map_err(|e| format!("Failed to set volume: {}", e))?;
     }
 
@@ -55,11 +69,42 @@ pub fn mute_volume() -> Result<String, String> {
                 "-Command",
                 "$obj = New-Object -ComObject WScript.Shell; $obj.SendKeys([char]173)",
             ])
-            .output()
+            .creation_flags(0x08000000)
+            .spawn()
             .map_err(|e| format!("Failed to mute: {}", e))?;
     }
 
-    Ok("Звук отключён".to_string())
+    Ok("Звук переключен".to_string())
+}
+
+pub fn volume_up() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("powershell")
+            .args(&[
+                "-Command",
+                "$obj = New-Object -ComObject WScript.Shell; $obj.SendKeys([char]175)",
+            ])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to increase volume: {}", e))?;
+    }
+    Ok("Громкость увеличена".to_string())
+}
+
+pub fn volume_down() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("powershell")
+            .args(&[
+                "-Command",
+                "$obj = New-Object -ComObject WScript.Shell; $obj.SendKeys([char]174)",
+            ])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to decrease volume: {}", e))?;
+    }
+    Ok("Громкость уменьшена".to_string())
 }
 
 // Screen Management
@@ -80,7 +125,8 @@ pub fn switch_virtual_desktop(direction: &str) -> Result<String, String> {
                     keys
                 ),
             ])
-            .output()
+            .creation_flags(0x08000000)
+            .spawn()
             .map_err(|e| format!("Failed to switch desktop: {}", e))?;
     }
 
@@ -93,24 +139,7 @@ pub fn scan_installed_apps() -> Result<Vec<String>, String> {
 
     #[cfg(target_os = "windows")]
     {
-        // Scan Program Files
-        let program_files = vec!["C:\\Program Files", "C:\\Program Files (x86)"];
-
-        for dir in program_files {
-            if let Ok(entries) = fs::read_dir(dir) {
-                for entry in entries.flatten() {
-                    if let Ok(file_type) = entry.file_type() {
-                        if file_type.is_dir() {
-                            if let Some(name) = entry.file_name().to_str() {
-                                apps.push(name.to_string());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Scan Start Menu
+        // Scan Start Menu for .lnk files
         let start_menu_paths = vec![
             format!(
                 "{}\\Microsoft\\Windows\\Start Menu\\Programs",
@@ -121,13 +150,9 @@ pub fn scan_installed_apps() -> Result<Vec<String>, String> {
 
         for dir in start_menu_paths {
             if let Ok(entries) = fs::read_dir(&dir) {
-                for entry in entries.flatten() {
-                    if let Some(name) = entry.file_name().to_str() {
-                        if name.ends_with(".lnk") {
-                            apps.push(name.replace(".lnk", ""));
-                        }
-                    }
-                }
+                // Recursive search helper could be better, but flat search for now
+                // Actually, we need recursive search because apps are often in subfolders (e.g. Steam/Steam.lnk)
+                collect_shortcuts(&dir, &mut apps);
             }
         }
     }
@@ -137,17 +162,120 @@ pub fn scan_installed_apps() -> Result<Vec<String>, String> {
     Ok(apps)
 }
 
+fn collect_shortcuts(dir: &str, apps: &mut Vec<String>) {
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if let Ok(file_type) = entry.file_type() {
+                if file_type.is_dir() {
+                    if let Some(path) = entry.path().to_str() {
+                        collect_shortcuts(path, apps);
+                    }
+                } else if let Some(name) = entry.file_name().to_str() {
+                    if name.to_lowercase().ends_with(".lnk") {
+                        apps.push(name.replace(".lnk", "").replace(".LNK", ""));
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Музыка
+pub fn play_music() -> Result<String, String> {
+    // 1. Попытка открыть приложение Яндекс.Музыка
+    if let Ok(msg) = launch_app("Yandex Music") {
+        return Ok(msg);
+    }
+    if let Ok(msg) = launch_app("Яндекс Музыка") {
+        return Ok(msg);
+    }
+
+    // 2. Если приложения нет, открываем веб-версию
+    open_website("https://music.yandex.ru/home")
+}
+
+// Улучшенный запуск приложений с нечетким поиском
 pub fn launch_app(app_name: &str) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        // Try to launch via start command
-        StdCommand::new("cmd")
+        // 1. Поиск ярлыка в меню пуск
+        let start_menu_paths = vec![
+            format!(
+                "{}\\Microsoft\\Windows\\Start Menu\\Programs",
+                std::env::var("APPDATA").unwrap_or_default()
+            ),
+            "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs".to_string(),
+        ];
+
+        let target_name = app_name.to_lowercase();
+        let mut best_match: Option<String> = None;
+        let mut best_score = 0.0;
+
+        for dir in start_menu_paths {
+            find_best_shortcut(&dir, &target_name, &mut best_match, &mut best_score);
+        }
+
+        if let Some(path) = best_match {
+            StdCommand::new("cmd")
+                .args(&["/C", "start", "", &path])
+                .creation_flags(0x08000000)
+                .spawn()
+                .map_err(|e| format!("Failed to launch shortcut: {}", e))?;
+            return Ok(format!("Запускаю: {}", app_name));
+        }
+
+        // 2. Если ярлык не найден, пробуем прямой запуск
+        let direct_launch = StdCommand::new("cmd")
             .args(&["/C", "start", "", app_name])
-            .spawn()
-            .map_err(|e| format!("Failed to launch app: {}", e))?;
+            .creation_flags(0x08000000)
+            .spawn();
+
+        if direct_launch.is_ok() {
+            return Ok(format!("Запускаю: {}", app_name));
+        }
     }
 
-    Ok(format!("Запускаю приложение: {}", app_name))
+    Err(format!("Приложение '{}' не найдено", app_name))
+}
+
+fn find_best_shortcut(
+    dir: &str,
+    target_name: &str,
+    best_match: &mut Option<String>,
+    best_score: &mut f64,
+) {
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if let Ok(file_type) = entry.file_type() {
+                if file_type.is_dir() {
+                    if let Some(path) = entry.path().to_str() {
+                        find_best_shortcut(path, target_name, best_match, best_score);
+                    }
+                } else if let Some(name) = entry.file_name().to_str() {
+                    let name_lower = name.to_lowercase();
+                    if name_lower.ends_with(".lnk") {
+                        let clean_name = name_lower.replace(".lnk", "");
+
+                        // Точное совпадение
+                        if clean_name == target_name {
+                            *best_match = entry.path().to_str().map(|s| s.to_string());
+                            *best_score = 1.0;
+                            return;
+                        }
+
+                        // Содержит
+                        if clean_name.contains(target_name) {
+                            let score = target_name.len() as f64 / clean_name.len() as f64;
+                            if score > *best_score {
+                                *best_score = score;
+                                *best_match = entry.path().to_str().map(|s| s.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // Web Services
@@ -162,9 +290,277 @@ pub fn open_website(url: &str) -> Result<String, String> {
     {
         StdCommand::new("cmd")
             .args(&["/C", "start", "", &full_url])
+            .creation_flags(0x08000000)
             .spawn()
             .map_err(|e| format!("Failed to open website: {}", e))?;
     }
 
     Ok(format!("Открываю сайт: {}", full_url))
+}
+
+// ============ РАСШИРЕННАЯ БИБЛИОТЕКА КОМАНД ============
+
+// Файловые операции
+pub fn create_folder(path: &str) -> Result<String, String> {
+    std::fs::create_dir_all(path).map_err(|e| format!("Failed to create folder: {}", e))?;
+    Ok(format!("Папка создана: {}", path))
+}
+
+pub fn move_file(from: &str, to: &str) -> Result<String, String> {
+    std::fs::rename(from, to).map_err(|e| format!("Failed to move file: {}", e))?;
+    Ok(format!("Файл перемещен: {} -> {}", from, to))
+}
+
+pub fn copy_file(from: &str, to: &str) -> Result<String, String> {
+    std::fs::copy(from, to).map_err(|e| format!("Failed to copy file: {}", e))?;
+    Ok(format!("Файл скопирован: {} -> {}", from, to))
+}
+
+pub fn rename_file(from: &str, to: &str) -> Result<String, String> {
+    std::fs::rename(from, to).map_err(|e| format!("Failed to rename file: {}", e))?;
+    Ok(format!("Файл переименован: {} -> {}", from, to))
+}
+
+pub fn search_files(directory: &str, pattern: &str) -> Result<Vec<String>, String> {
+    let mut results = Vec::new();
+    if let Ok(entries) = fs::read_dir(directory) {
+        for entry in entries.flatten() {
+            if let Some(name) = entry.file_name().to_str() {
+                if name.contains(pattern) {
+                    if let Some(path) = entry.path().to_str() {
+                        results.push(path.to_string());
+                    }
+                }
+            }
+        }
+    }
+    Ok(results)
+}
+
+// Системные команды
+pub fn shutdown_system() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("shutdown")
+            .args(&["/s", "/t", "0"])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to shutdown: {}", e))?;
+    }
+    Ok("Система выключается...".to_string())
+}
+
+pub fn restart_system() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("shutdown")
+            .args(&["/r", "/t", "0"])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to restart: {}", e))?;
+    }
+    Ok("Система перезагружается...".to_string())
+}
+
+pub fn sleep_system() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("rundll32.exe")
+            .args(&["powrprof.dll,SetSuspendState", "0,1,0"])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to sleep: {}", e))?;
+    }
+    Ok("Система переходит в режим сна...".to_string())
+}
+
+pub fn lock_screen() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("rundll32.exe")
+            .args(&["user32.dll,LockWorkStation"])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to lock: {}", e))?;
+    }
+    Ok("Экран заблокирован".to_string())
+}
+
+pub fn get_system_info() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = StdCommand::new("systeminfo")
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| format!("Failed to get system info: {}", e))?;
+
+        let info = String::from_utf8_lossy(&output.stdout);
+        Ok(info.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Not supported on this platform".to_string())
+    }
+}
+
+// Управление окнами
+pub fn minimize_window(window_name: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let script = format!(
+            "$wshell = New-Object -ComObject wscript.shell; $wshell.AppActivate('{}'); Start-Sleep -Milliseconds 100; $wshell.SendKeys('% n')",
+            window_name
+        );
+        StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to minimize window: {}", e))?;
+    }
+    Ok(format!("Окно '{}' свернуто", window_name))
+}
+
+pub fn close_window(window_name: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("taskkill")
+            .args(&["/FI", &format!("WINDOWTITLE eq {}", window_name), "/F"])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to close window: {}", e))?;
+    }
+    Ok(format!("Окно '{}' закрыто", window_name))
+}
+
+// Управление процессами
+pub fn kill_process(process_name: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("taskkill")
+            .args(&["/IM", process_name, "/F"])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to kill process: {}", e))?;
+    }
+    Ok(format!("Процесс '{}' остановлен", process_name))
+}
+
+pub fn list_processes() -> Result<Vec<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = StdCommand::new("tasklist")
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| format!("Failed to list processes: {}", e))?;
+
+        let list = String::from_utf8_lossy(&output.stdout);
+        let processes: Vec<String> = list.lines().skip(3).map(|s| s.to_string()).collect();
+        Ok(processes)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Not supported on this platform".to_string())
+    }
+}
+
+// Сетевые команды
+pub fn ping_host(host: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = StdCommand::new("ping")
+            .args(&["-n", "4", host])
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| format!("Failed to ping: {}", e))?;
+
+        let result = String::from_utf8_lossy(&output.stdout);
+        Ok(result.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Not supported on this platform".to_string())
+    }
+}
+
+pub fn get_ip_address() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = StdCommand::new("ipconfig")
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| format!("Failed to get IP: {}", e))?;
+
+        let result = String::from_utf8_lossy(&output.stdout);
+        Ok(result.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Not supported on this platform".to_string())
+    }
+}
+
+// Медиа управление
+pub fn media_play_pause() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("powershell")
+            .args(&[
+                "-Command",
+                "$obj = New-Object -ComObject WScript.Shell; $obj.SendKeys([char]179)",
+            ])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to play/pause: {}", e))?;
+    }
+    Ok("Воспроизведение/Пауза".to_string())
+}
+
+pub fn media_next() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("powershell")
+            .args(&[
+                "-Command",
+                "$obj = New-Object -ComObject WScript.Shell; $obj.SendKeys([char]176)",
+            ])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to next track: {}", e))?;
+    }
+    Ok("Следующий трек".to_string())
+}
+
+pub fn media_previous() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("powershell")
+            .args(&[
+                "-Command",
+                "$obj = New-Object -ComObject WScript.Shell; $obj.SendKeys([char]177)",
+            ])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to previous track: {}", e))?;
+    }
+    Ok("Предыдущий трек".to_string())
+}
+
+// Время и дата
+pub fn get_current_time() -> Result<String, String> {
+    let now = chrono::Local::now();
+    Ok(format!("Текущее время: {}", now.format("%H:%M:%S")))
+}
+
+pub fn get_current_date() -> Result<String, String> {
+    let now = chrono::Local::now();
+    Ok(format!("Текущая дата: {}", now.format("%d.%m.%Y")))
+}
+
+// Поиск в интернете
+pub fn search_web(query: &str) -> Result<String, String> {
+    let search_url = format!(
+        "https://www.google.com/search?q={}",
+        query.replace(" ", "+")
+    );
+    open_website(&search_url)
 }

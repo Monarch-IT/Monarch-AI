@@ -1,2 +1,0 @@
-cargo:rustc-link-search=native=D:\Projects\Monarch-AI\app\src-tauri\target\debug\build\webview2-com-sys-cf4d0e6efe8977f8\out\x64
-cargo:rustc-link-lib=advapi32

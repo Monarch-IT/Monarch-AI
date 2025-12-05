@@ -1,5 +1,6 @@
-use std::process::Command;
 use std::collections::HashMap;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
 
 pub struct Automation;
 
@@ -7,28 +8,27 @@ impl Automation {
     pub fn open_app(app_name: &str) -> Result<String, String> {
         let app_map = Self::get_app_map();
         let normalized_name = app_name.to_lowercase();
-        
+
+        // 1. Check hardcoded map
         if let Some(command) = app_map.get(normalized_name.as_str()) {
             #[cfg(target_os = "windows")]
             {
                 let output = Command::new("cmd")
                     .args(&["/C", "start", "", command])
+                    .creation_flags(0x08000000)
                     .output()
                     .map_err(|e| e.to_string())?;
-                    
+
                 if output.status.success() {
-                    Ok(format!("Opened {}", app_name))
-                } else {
-                    Err(format!("Failed to open {}: {:?}", app_name, output.stderr))
+                    return Ok(format!("Opened {}", app_name));
                 }
             }
-            #[cfg(not(target_os = "windows"))]
-            {
-                Err("Automation only supported on Windows for now".to_string())
-            }
-        } else {
-            Err(format!("Application '{}' not found in registry", app_name))
         }
+
+        // 2. Fallback to smart search (Start Menu)
+        // We need to call system_commands::launch_app but it's in another module.
+        // Since we are in the same crate, we can use crate::system_commands
+        crate::system_commands::launch_app(app_name)
     }
 
     fn get_app_map() -> HashMap<&'static str, &'static str> {
@@ -38,12 +38,12 @@ impl Automation {
         m.insert("google chrome", "chrome");
         m.insert("firefox", "firefox");
         m.insert("edge", "msedge");
-        
+
         // Office
         m.insert("word", "winword");
         m.insert("excel", "excel");
         m.insert("powerpoint", "powerpnt");
-        
+
         // System
         m.insert("notepad", "notepad");
         m.insert("calculator", "calc");
@@ -53,7 +53,7 @@ impl Automation {
         m.insert("task manager", "taskmgr");
         m.insert("control panel", "control");
         m.insert("settings", "ms-settings:");
-        
+
         // Apps
         m.insert("spotify", "spotify");
         m.insert("discord", "discord");
@@ -61,7 +61,7 @@ impl Automation {
         m.insert("steam", "steam");
         m.insert("vscode", "code");
         m.insert("visual studio code", "code");
-        
+
         // Russian aliases
         m.insert("блокнот", "notepad");
         m.insert("калькулятор", "calc");
@@ -74,7 +74,7 @@ impl Automation {
         m.insert("стим", "steam");
         m.insert("код", "code");
         m.insert("настройки", "ms-settings:");
-        
+
         m
     }
 }

@@ -6,13 +6,17 @@ mod commands;
 mod local_ai;
 mod tts;
 mod system_commands;
+mod command_executor;
+mod cloud_sync;
+mod learning_engine;
 
 use tauri::Manager;
 use std::process::Command;
 use std::os::windows::process::CommandExt;
 use rusqlite::{Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
-use ai_core::{AiResponse, AiManager};
+use ai_core::AiManager;
+use local_ai::AiResponse;
 use commands::{open_url, execute_system_command};
 use automation::Automation;
 use tokio::sync::Mutex;
@@ -40,6 +44,7 @@ struct AppState {
     ai_manager: Mutex<AiManager>,
     tts_engine: Mutex<tts::TtsEngine>,
     local_ai: Mutex<local_ai::LocalAI>,
+    learning_engine: Mutex<learning_engine::LearningEngine>,
 }
 
 // Initialize database
@@ -288,29 +293,64 @@ async fn open_website_command(url: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn chat_with_ai(message: String, context: Option<String>, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    // 0. Check for learned/seeded commands first (Fuzzy Match)
+    let known_command = {
+        let learning_engine = state.learning_engine.lock().await;
+        learning_engine.find_command(&message).cloned()
+    };
+
+    if let Some(cmd) = known_command {
+        println!("⚡ Found learned command: {} -> {} ({})", message, cmd.command, cmd.target);
+        
+        // Execute directly
+        match command_executor::execute(&cmd.command, &cmd.target).await {
+            Ok(msg) => {
+                // Record success to reinforce
+                let mut learning_engine = state.learning_engine.lock().await;
+                learning_engine.record_success(&cmd.trigger).await;
+                
+                // Speak success message
+                let tts = state.tts_engine.lock().await;
+                let _ = tts.speak(&msg).await;
+                return Ok(msg);
+            }
+            Err(e) => println!("❌ Learned command failed: {}", e),
+        }
+    }
+
     // 1. Ask Local AI with context
     let local_ai = state.local_ai.lock().await;
     let ai_response = local_ai.ask(&message, context.as_deref()).await?;
 
     // 2. Speak the response
-    let response_text = ai_response.response.clone();
+    let response_text = ai_response.response.clone().unwrap_or_default();
     let tts = state.tts_engine.lock().await;
     let _ = tts.speak(&response_text).await;
 
     // 3. Execute command if present
     if ai_response.r#type == "action" {
         if let (Some(cmd), Some(target)) = (ai_response.command.clone(), ai_response.target.clone()) {
-            match cmd.as_str() {
-                "open_app" => { let _ = automation::Automation::open_app(&target); }
-                "open_url" => { let _ = commands::open_url(&target); }
-                "system_control" => { let _ = commands::execute_system_command(&target); }
-                _ => {}
+            println!("🤖 Executing command: {} -> {}", cmd, target);
+            match command_executor::execute(&cmd, &target).await {
+                Ok(msg) => {
+                    println!("✅ Command success: {}", msg);
+                    
+                    // Learn successful command
+                    let mut learning_engine = state.learning_engine.lock().await;
+                    learning_engine.learn_command(
+                        message.clone(),
+                        cmd.clone(),
+                        target.clone()
+                    ).await;
+                    println!("📚 Learned command: {}", message);
+                }
+                Err(e) => println!("❌ Command failed: {}", e),
             }
         }
     }
 
     // 4. Return text to frontend
-    Ok(ai_response.response)
+    Ok(response_text)
 }
 
 fn main() {
@@ -344,11 +384,20 @@ fn main() {
             });
 
             let tts_engine = tts::TtsEngine::new();
+            
+            // Initialize Learning Engine
+            // Initialize Learning Engine
+            let learning_engine = tauri::async_runtime::block_on(async {
+                let mut engine = learning_engine::LearningEngine::new().await;
+                engine.seed_default_commands().await;
+                engine
+            });
 
             app.manage(AppState {
                 ai_manager: tokio::sync::Mutex::new(ai_manager),
                 tts_engine: tokio::sync::Mutex::new(tts_engine),
                 local_ai: tokio::sync::Mutex::new(local_ai),
+                learning_engine: tokio::sync::Mutex::new(learning_engine),
             });
 
             Ok(())

@@ -1,22 +1,27 @@
 use reqwest;
 use serde::{Deserialize, Serialize};
 use rusqlite::Connection;
-use std::collections::HashMap;
 
 const OLLAMA_API_URL: &str = "http://127.0.0.1:11434/api/chat";
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AiResponse {
     pub r#type: String,
     pub command: Option<String>,
     pub target: Option<String>,
-    pub response: String,
+    pub response: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct OllamaMessage {
     role: String,
     content: String,
+}
+
+#[derive(Debug, Serialize)]
+struct OllamaOptions {
+    num_ctx: i32,
+    temperature: f32,
 }
 
 #[derive(Debug, Serialize)]
@@ -24,6 +29,9 @@ struct OllamaRequest {
     model: String,
     messages: Vec<OllamaMessage>,
     stream: bool,
+    format: Option<String>,
+    keep_alive: String,
+    options: OllamaOptions,
 }
 
 #[derive(Debug, Deserialize)]
@@ -40,51 +48,43 @@ impl LocalAI {
     pub fn new(db_path: std::path::PathBuf) -> Self {
         Self {
             db_path,
-            model: "mistral".to_string(),
+            model: "tinyllama".to_string(),
         }
     }
 
     pub async fn ask(&self, user_input: &str, context: Option<&str>) -> Result<AiResponse, String> {
-        // Artificial delay for "processing" feel (0.2s)
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
-
-        // Получаем контекст из истории
-        let history_context = self.get_recent_context(5)?;
-        
-        // Строим системный промпт
+        let history_context = self.get_recent_context(2)?;  // Уменьшено для скорости
         let system_prompt = self.build_system_prompt();
-        
-        // Формируем сообщения для чата
         let mut messages = Vec::new();
         
-        // Системное сообщение
         messages.push(OllamaMessage {
             role: "system".to_string(),
-            content: format!("{}\n\nИстория диалога:\n{}", system_prompt, history_context),
+            content: system_prompt,
         });
 
-        // Контекст сессии (если есть)
-        if let Some(ctx) = context {
+        if !history_context.is_empty() {
             messages.push(OllamaMessage {
                 role: "system".to_string(),
-                content: format!("Контекст текущей сессии:\n{}", ctx),
+                content: format!("История:\n{}", history_context),
             });
         }
 
-        // Сообщение пользователя
+        if let Some(ctx) = context {
+            messages.push(OllamaMessage {
+                role: "system".to_string(),
+                content: format!("Контекст:\n{}", ctx),
+            });
+        }
+
         messages.push(OllamaMessage {
             role: "user".to_string(),
-            content: format!("{}\n\nОтветь в формате JSON:", user_input),
+            content: user_input.to_string(),
         });
 
-        // Запрос к Ollama
         let response_text = self.query_ollama(messages).await?;
-        
-        // Парсим ответ
         let ai_response = self.parse_response(&response_text, user_input)?;
-        
-        // Сохраняем в историю
-        self.save_to_history(user_input, &ai_response.response)?;
+        let response_text_to_save = ai_response.response.clone().unwrap_or_default();
+        self.save_to_history(user_input, &response_text_to_save)?;
         
         Ok(ai_response)
     }
@@ -96,6 +96,12 @@ impl LocalAI {
             model: self.model.clone(),
             messages,
             stream: false,
+            format: Some("json".to_string()),
+            keep_alive: "-1m".to_string(),
+            options: OllamaOptions {
+                num_ctx: 512,        // Уменьшен для скорости <0.2s
+                temperature: 0.1,    // Минимальная для детерминизма
+            },
         };
 
         let response = client
@@ -125,53 +131,79 @@ impl LocalAI {
     }
 
     fn build_system_prompt(&self) -> String {
-        r#"Ты - Монарх, продвинутый искусственный интеллект, созданный по образу Джарвиса.
-Твоя цель - помогать пользователю, управлять системой и поддерживать диалог.
-Ты должен отвечать КРАТКО, ЧЕТКО и ПО ДЕЛУ. Не используй лишних слов.
-У тебя есть доступ к управлению компьютером.
+        r#"You are Monarch AI, a helpful assistant.
+RESPONSE FORMAT: JSON ONLY.
+Fields:
+- "type": "action" or "answer"
+- "command": command name (optional)
+- "target": command argument (optional)
+- "response": text response in Russian
 
-ТЫ ОБЯЗАН ОТВЕЧАТЬ В ФОРМАТЕ JSON.
-Формат ответа:
-{
-    "type": "answer" | "action",
-    "command": "open_app" | "open_url" | "system_control" | null,
-    "target": "имя_приложения" | "url" | "команда" | null,
-    "response": "Текст ответа для озвучивания"
-}
+EXAMPLES:
+User: "Open YouTube"
+{"type":"action","command":"open_url","target":"https://youtube.com","response":"Открываю YouTube"}
 
-Примеры команд:
-1. "Открой браузер" -> {"type": "action", "command": "open_app", "target": "chrome", "response": "Запускаю браузер."}
-2. "Включи музыку" -> {"type": "action", "command": "open_url", "target": "https://music.yandex.ru", "response": "Включаю музыку."}
-3. "Сделай громче" -> {"type": "action", "command": "system_control", "target": "volume_up", "response": "Громкость увеличена."}
-4. "Привет, как дела?" -> {"type": "answer", "command": null, "target": null, "response": "Все системы работают нормально. Готов к работе."}
+User: "Hello"
+{"type":"answer","response":"Привет! Я Monarch AI."}
 
-ВАЖНО: Поле "response" должно содержать только текст, который будет озвучен."#.to_string()
+User: "Volume up"
+{"type":"action","command":"system_control","target":"volume_up","response":"Громкость увеличена"}
+
+IMPORTANT:
+- NO markdown code blocks.
+- NO extra text.
+- Valid JSON only.
+- Response in Russian."#.to_string()
     }
 
     fn parse_response(&self, json_str: &str, _user_input: &str) -> Result<AiResponse, String> {
-        // Пытаемся найти JSON в ответе (иногда LLM добавляет текст вокруг)
+        // 1. Clean up JSON string (remove markdown, whitespace)
         let clean_json = if let Some(start) = json_str.find('{') {
             if let Some(end) = json_str.rfind('}') {
                 &json_str[start..=end]
             } else {
-                json_str
+                json_str.trim()
             }
         } else {
-            json_str
+            json_str.trim()
         };
 
-        match serde_json::from_str::<AiResponse>(clean_json) {
-            Ok(response) => Ok(response),
-            Err(_) => {
-                // Если не удалось распарсить JSON, считаем это обычным ответом
-                Ok(AiResponse {
+        // 2. Try parsing as standard AiResponse
+        if let Ok(response) = serde_json::from_str::<AiResponse>(clean_json) {
+            return Ok(response);
+        }
+
+        // 3. Try parsing as generic Value to handle fallbacks
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(clean_json) {
+            // Handle {"text": "..."} format (common in some models)
+            if let Some(text) = value.get("text").and_then(|v| v.as_str()) {
+                return Ok(AiResponse {
                     r#type: "answer".to_string(),
                     command: None,
                     target: None,
-                    response: json_str.trim().to_string(),
-                })
+                    response: Some(text.to_string()),
+                });
+            }
+            
+            // Handle {"response": "..."} only
+            if let Some(response) = value.get("response").and_then(|v| v.as_str()) {
+                return Ok(AiResponse {
+                    r#type: "answer".to_string(),
+                    command: None,
+                    target: None,
+                    response: Some(response.to_string()),
+                });
             }
         }
+
+        // 4. Fallback: Treat entire string as response if it's not JSON
+        println!("⚠️ JSON parse failed. Raw: {}", clean_json);
+        Ok(AiResponse {
+            r#type: "answer".to_string(),
+            command: None,
+            target: None,
+            response: Some(json_str.trim().to_string()),
+        })
     }
 
     fn get_recent_context(&self, limit: i32) -> Result<String, String> {
