@@ -45,6 +45,7 @@ struct AppState {
     tts_engine: Mutex<tts::TtsEngine>,
     local_ai: Mutex<local_ai::LocalAI>,
     learning_engine: Mutex<learning_engine::LearningEngine>,
+    pending_learning: Mutex<Option<String>>,
 }
 
 // Initialize database
@@ -293,7 +294,33 @@ async fn open_website_command(url: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn chat_with_ai(message: String, context: Option<String>, state: tauri::State<'_, AppState>) -> Result<String, String> {
-    // 0. Check for learned/seeded commands first (Fuzzy Match)
+    // 0. Check if we are in learning mode (User is answering a previous question)
+    {
+        let mut pending = state.pending_learning.lock().await;
+        if let Some(trigger) = pending.take() {
+            // User input 'message' is the action for 'trigger'
+            // We need to ask AI to parse this action to get command/target
+            let local_ai = state.local_ai.lock().await;
+            let parse_prompt = format!("User wants to map command '{}' to action '{}'. Convert this action to JSON command.", trigger, message);
+            let ai_response = local_ai.ask(&parse_prompt, None).await?;
+            
+            if let (Some(cmd), Some(target)) = (ai_response.command, ai_response.target) {
+                // Learn it
+                let mut learning_engine = state.learning_engine.lock().await;
+                learning_engine.learn_command(trigger.clone(), cmd.clone(), target.clone()).await;
+                
+                let response = format!("Понял! Теперь команда '{}' будет выполнять: {}", trigger, message);
+                let tts = state.tts_engine.lock().await;
+                let _ = tts.speak(&response).await;
+                
+                // Execute it immediately
+                let _ = command_executor::execute(&cmd, &target).await;
+                return Ok(response);
+            }
+        }
+    }
+
+    // 1. Check for learned/seeded commands first (Fuzzy Match)
     let known_command = {
         let learning_engine = state.learning_engine.lock().await;
         learning_engine.find_command(&message).cloned()
@@ -318,16 +345,27 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
         }
     }
 
-    // 1. Ask Local AI with context
+    // 2. Ask Local AI with context
     let local_ai = state.local_ai.lock().await;
     let ai_response = local_ai.ask(&message, context.as_deref()).await?;
 
-    // 2. Speak the response
+    // 3. Handle Question (Unknown Command)
+    if ai_response.r#type == "question" {
+        let mut pending = state.pending_learning.lock().await;
+        *pending = Some(message.clone());
+        
+        let response_text = ai_response.response.clone().unwrap_or("Я не понял команду. Что мне сделать?".to_string());
+        let tts = state.tts_engine.lock().await;
+        let _ = tts.speak(&response_text).await;
+        return Ok(response_text);
+    }
+
+    // 4. Speak the response
     let response_text = ai_response.response.clone().unwrap_or_default();
     let tts = state.tts_engine.lock().await;
     let _ = tts.speak(&response_text).await;
 
-    // 3. Execute command if present
+    // 5. Execute command if present
     if ai_response.r#type == "action" {
         if let (Some(cmd), Some(target)) = (ai_response.command.clone(), ai_response.target.clone()) {
             println!("🤖 Executing command: {} -> {}", cmd, target);
@@ -349,7 +387,7 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
         }
     }
 
-    // 4. Return text to frontend
+    // 6. Return text to frontend
     Ok(response_text)
 }
 
@@ -398,6 +436,7 @@ fn main() {
                 tts_engine: tokio::sync::Mutex::new(tts_engine),
                 local_ai: tokio::sync::Mutex::new(local_ai),
                 learning_engine: tokio::sync::Mutex::new(learning_engine),
+                pending_learning: tokio::sync::Mutex::new(None),
             });
 
             Ok(())

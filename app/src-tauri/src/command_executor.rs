@@ -11,6 +11,9 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
             commands::open_url(target);
             Ok(format!("Открываю URL: {}", target))
         }
+        "generate_image" => {
+            system_commands::generate_image(target)
+        }
         "system_control" => {
             match target {
                 // Громкость
@@ -25,6 +28,15 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
                     }
                 }
                 
+                // Яркость
+                val if val.starts_with("brightness_") => {
+                    if let Ok(level) = val.replace("brightness_", "").parse::<u32>() {
+                        system_commands::set_brightness(level)
+                    } else {
+                        Err(format!("Неверный уровень яркости: {}", val))
+                    }
+                }
+
                 // Медиа
                 "play_music" => system_commands::play_music(),
                 "play_pause" => system_commands::media_play_pause(),

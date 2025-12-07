@@ -133,50 +133,61 @@ pub fn switch_virtual_desktop(direction: &str) -> Result<String, String> {
     Ok(format!("Переключаю рабочий стол: {}", direction))
 }
 
-// App Scanning
-pub fn scan_installed_apps() -> Result<Vec<String>, String> {
-    let mut apps = Vec::new();
-
-    #[cfg(target_os = "windows")]
-    {
-        // Scan Start Menu for .lnk files
-        let start_menu_paths = vec![
-            format!(
-                "{}\\Microsoft\\Windows\\Start Menu\\Programs",
-                std::env::var("APPDATA").unwrap_or_default()
-            ),
-            "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs".to_string(),
-        ];
-
-        for dir in start_menu_paths {
-            if let Ok(entries) = fs::read_dir(&dir) {
-                // Recursive search helper could be better, but flat search for now
-                // Actually, we need recursive search because apps are often in subfolders (e.g. Steam/Steam.lnk)
-                collect_shortcuts(&dir, &mut apps);
-            }
-        }
-    }
-
-    apps.sort();
-    apps.dedup();
-    Ok(apps)
+// Генерация изображений
+pub fn generate_image(prompt: &str) -> Result<String, String> {
+    let url = format!(
+        "https://image.pollinations.ai/prompt/{}",
+        prompt.replace(" ", "%20")
+    );
+    open_website(&url)?;
+    Ok(format!("Генерирую изображение: {}", prompt))
 }
 
-fn collect_shortcuts(dir: &str, apps: &mut Vec<String>) {
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            if let Ok(file_type) = entry.file_type() {
-                if file_type.is_dir() {
-                    if let Some(path) = entry.path().to_str() {
-                        collect_shortcuts(path, apps);
-                    }
-                } else if let Some(name) = entry.file_name().to_str() {
-                    if name.to_lowercase().ends_with(".lnk") {
-                        apps.push(name.replace(".lnk", "").replace(".LNK", ""));
-                    }
-                }
-            }
-        }
+// Управление яркостью
+pub fn set_brightness(level: u32) -> Result<String, String> {
+    let level = level.min(100).max(0);
+    #[cfg(target_os = "windows")]
+    {
+        let script = format!(
+            "(Get-WmiObject -Namespace root/wmi -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1, {})",
+            level
+        );
+        StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to set brightness: {}", e))?;
+    }
+    Ok(format!("Яркость установлена на {}%", level))
+}
+
+// Улучшенное сканирование приложений через PowerShell
+pub fn scan_installed_apps() -> Result<Vec<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = StdCommand::new("powershell")
+            .args(&[
+                "-Command",
+                "Get-StartApps | Select-Object -ExpandProperty Name",
+            ])
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| format!("Failed to scan apps: {}", e))?;
+
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut apps: Vec<String> = text
+            .lines()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        apps.sort();
+        apps.dedup();
+        Ok(apps)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(vec![])
     }
 }
 
@@ -194,11 +205,28 @@ pub fn play_music() -> Result<String, String> {
     open_website("https://music.yandex.ru/home")
 }
 
-// Улучшенный запуск приложений с нечетким поиском
+// Улучшенный запуск приложений с использованием Get-StartApps
 pub fn launch_app(app_name: &str) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        // 1. Поиск ярлыка в меню пуск
+        // 1. Попробуем найти через Get-StartApps (самый надежный способ для Windows 10/11)
+        let script = format!(
+            "$app = Get-StartApps | Where-Object {{ $_.Name -like '*{}*' }} | Select-Object -First 1; if ($app) {{ Start-Process $app.AppID }}",
+            app_name
+        );
+
+        let output = StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .output();
+
+        if let Ok(_) = output {
+            // PowerShell не всегда возвращает ошибку, если не нашел.
+            // Но это лучший способ запустить UWP приложения.
+            // Если это не сработало, попробуем старый метод с ярлыками.
+        }
+
+        // 2. Поиск ярлыка в меню пуск (резервный метод)
         let start_menu_paths = vec![
             format!(
                 "{}\\Microsoft\\Windows\\Start Menu\\Programs",
@@ -224,7 +252,7 @@ pub fn launch_app(app_name: &str) -> Result<String, String> {
             return Ok(format!("Запускаю: {}", app_name));
         }
 
-        // 2. Если ярлык не найден, пробуем прямой запуск
+        // 3. Прямой запуск
         let direct_launch = StdCommand::new("cmd")
             .args(&["/C", "start", "", app_name])
             .creation_flags(0x08000000)

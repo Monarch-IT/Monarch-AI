@@ -1,0 +1,14 @@
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\mac-b882731d66a625f2.d: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\test.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\mem.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\format.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\syntax_ext.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\matches.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\inspect.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\cfg.rs
+
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\libmac-b882731d66a625f2.rlib: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\test.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\mem.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\format.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\syntax_ext.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\matches.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\inspect.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\cfg.rs
+
+D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps\libmac-b882731d66a625f2.rmeta: D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\lib.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\test.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\mem.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\format.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\syntax_ext.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\matches.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\inspect.rs D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\cfg.rs
+
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\lib.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\test.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\mem.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\format.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\syntax_ext.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\matches.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\inspect.rs:
+D:\Tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\mac-0.1.1\src\cfg.rs:
