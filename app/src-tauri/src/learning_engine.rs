@@ -1,27 +1,28 @@
-use crate::cloud_sync::{CloudSync, LearnedCommand};
 use chrono::Utc;
 use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LearnedCommand {
+    pub trigger: String,
+    pub command: String,
+    pub target: String,
+    pub success_count: i32,
+    pub last_used: String,
+}
 
 pub struct LearningEngine {
-    cloud_sync: CloudSync,
     local_cache: HashMap<String, LearnedCommand>,
 }
 
 impl LearningEngine {
     pub async fn new() -> Self {
-        let cloud_sync = CloudSync::new().await;
-        let mut engine = Self {
-            cloud_sync,
+        let engine = Self {
             local_cache: HashMap::new(),
         };
         
-        // Загружаем команды из облака при старте
-        if let Ok(commands) = engine.cloud_sync.load_commands().await {
-            for cmd in commands {
-                engine.local_cache.insert(cmd.trigger.clone(), cmd);
-            }
-            println!("✅ Loaded {} commands from cloud", engine.local_cache.len());
-        }
+        // Removed cloud loading
+        println!("✅ Learning Engine initialized (Offline Mode)");
         
         engine
     }
@@ -37,12 +38,7 @@ impl LearningEngine {
 
         // Сохраняем локально
         self.local_cache.insert(trigger.clone(), learned_cmd.clone());
-
-        // Синхронизируем с облаком
-        match self.cloud_sync.save_command(learned_cmd).await {
-            Ok(_) => println!("✅ Command '{}' saved to cloud", trigger),
-            Err(e) => println!("❌ Failed to save command to cloud: {}", e),
-        }
+        println!("✅ Command '{}' learned locally", trigger);
     }
 
     pub fn find_command(&self, trigger: &str) -> Option<&LearnedCommand> {
@@ -164,7 +160,7 @@ impl LearningEngine {
             cmd.last_used = Utc::now().to_rfc3339();
             
             // Синхронизируем обновление
-            let _ = self.cloud_sync.save_command(cmd.clone()).await;
+            // let _ = self.cloud_sync.save_command(cmd.clone()).await;
         }
     }
 

@@ -1,9 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { MessageSquare } from 'lucide-react';
-import { ParticleNetwork } from './ParticleNetwork';
-import { StarCrown } from './StarCrown';
-import { VoiceStatus } from './VoiceStatus';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls, Environment } from '@react-three/drei';
+import { CrownParticles } from './Three/CrownParticles';
+import { MicButton3D } from './Three/MicButton3D';
 import { ChatMode } from './ChatMode';
+import { HandTracker } from './HandTracker';
 import { invoke } from '@tauri-apps/api/core';
 
 export function HomePage() {
@@ -12,13 +14,13 @@ export function HomePage() {
     const [isAwake, setIsAwake] = useState(false);
     const [transcript, setTranscript] = useState('');
     const [sessionActive, setSessionActive] = useState(false);
-    const [sessionContext, setSessionContext] = useState<string[]>([]);
-    const [audioLevel, setAudioLevel] = useState(0);
+
     const sessionTimerRef = useRef<number | null>(null);
     const recognition = useRef<any>(null);
-    const audioContextRef = useRef<AudioContext | null>(null);
-    const analyserRef = useRef<AnalyserNode | null>(null);
-    const animationFrameRef = useRef<number | null>(null);
+
+    // Hand Tracking State (Normalized 0..1)
+    const [handPos, setHandPos] = useState<{ x: number, y: number } | null>(null);
+    const [isExpanded, setIsExpanded] = useState(false); // Galaxy expansion state
 
     // Initialize Web Speech API
     useEffect(() => {
@@ -30,207 +32,103 @@ export function HomePage() {
 
             recognition.current.onresult = (event: any) => {
                 const current = event.resultIndex;
-                // Remove punctuation and convert to lowercase
                 const transcriptText = event.results[current][0].transcript
                     .toLowerCase()
-                    .replace(/[.,!?;:]/g, '') // Убираем точки и другие знаки
+                    .replace(/[.,!?;:]/g, '')
                     .trim();
                 setTranscript(transcriptText);
 
                 if (event.results[current].isFinal) {
-                    console.log('Final transcript:', transcriptText);
-
-                    // Check for wake word with Levenshtein
+                    // Check for wake word
                     const wakeWords = ['монарх', 'monarch'];
                     const isWakeWord = wakeWords.some(word => {
                         if (transcriptText.includes(word)) return true;
-                        // Fuzzy match
-                        const distance = levenshteinDistance(transcriptText, word);
-                        return distance <= 2; // Allow 2 errors
+                        return levenshteinDistance(transcriptText, word) <= 2;
                     });
 
                     if (!isAwake && !sessionActive) {
                         if (isWakeWord) {
-                            console.log('✅ Wake word detected!');
                             setIsAwake(true);
                             setSessionActive(true);
-                            // Используем системный голос через бэкенд
                             invoke('system_speak', { text: 'Слушаю вас', voice: null });
                             startSessionTimer();
                         }
                     } else {
-                        // Process command
                         handleVoiceCommand(transcriptText);
                     }
                 }
             };
 
-
-
             recognition.current.onerror = (event: any) => {
-                console.error('Speech recognition error:', event.error);
-                if (event.error === 'no-speech' || event.error === 'audio-capture') {
-                    // Don't stop on these errors, just log
-                    return;
+                if (event.error !== 'no-speech' && event.error !== 'audio-capture') {
+                    setIsListening(false);
                 }
-                setIsListening(false);
             };
 
             recognition.current.onend = () => {
-                console.log('Recognition ended, isListening:', isListening);
-                // Auto-restart if still listening
                 if (isListening) {
-                    try {
-                        recognition.current.start();
-                    } catch (e) {
-                        console.error('Failed to restart recognition:', e);
-                    }
+                    try { recognition.current.start(); } catch (e) { console.error(e); }
                 }
             };
         }
 
         return () => {
-            if (sessionTimerRef.current) {
-                clearTimeout(sessionTimerRef.current);
-            }
-            if (animationFrameRef.current) {
-                cancelAnimationFrame(animationFrameRef.current);
-            }
+            if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
         };
     }, []);
 
-    // Initialize audio visualization with self-listening filter
-    useEffect(() => {
-        if (isListening && !audioContextRef.current) {
-            navigator.mediaDevices.getUserMedia({
-                audio: {
-                    echoCancellation: true,  // Фильтр эха
-                    noiseSuppression: true,  // Подавление шума
-                    autoGainControl: true    // Автоматическое усиление
-                }
-            })
-                .then(stream => {
-                    audioContextRef.current = new AudioContext();
-                    analyserRef.current = audioContextRef.current.createAnalyser();
-                    const source = audioContextRef.current.createMediaStreamSource(stream);
-                    source.connect(analyserRef.current);
-                    analyserRef.current.fftSize = 256;
-                    analyserRef.current.smoothingTimeConstant = 0.8;
-
-                    const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
-                    let isSpeaking = false;
-                    const VOICE_THRESHOLD = 30; // Порог для определения речи
-
-                    const updateAudioLevel = () => {
-                        if (analyserRef.current && isListening) {
-                            analyserRef.current.getByteFrequencyData(dataArray);
-                            const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
-
-                            // Фильтр самопрослушивания: игнорируем низкий уровень
-                            if (average > VOICE_THRESHOLD) {
-                                if (!isSpeaking) {
-                                    isSpeaking = true;
-                                    console.log('🎤 Voice detected');
-                                }
-                                setAudioLevel(average / 255);
-                            } else {
-                                if (isSpeaking) {
-                                    isSpeaking = false;
-                                    console.log('🔇 Voice stopped');
-                                }
-                                setAudioLevel(0);
-                            }
-
-                            animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
-                        }
-                    };
-
-                    updateAudioLevel();
-                })
-                .catch(err => console.error('Microphone access error:', err));
-        } else if (!isListening && audioContextRef.current) {
-            if (animationFrameRef.current) {
-                cancelAnimationFrame(animationFrameRef.current);
-            }
-            audioContextRef.current.close();
-            audioContextRef.current = null;
-            analyserRef.current = null;
-            setAudioLevel(0);
-        }
-    }, [isListening]);
-
     const startSessionTimer = () => {
-        if (sessionTimerRef.current) {
-            clearTimeout(sessionTimerRef.current);
-        }
-
+        if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
         sessionTimerRef.current = setTimeout(async () => {
             try {
-                await invoke('chat_with_ai', {
-                    message: "До свидания",
-                    context: sessionContext.join('\n')
-                });
-            } catch (error) {
-                console.error('Farewell error:', error);
-            }
-
+                // Remove context to avoid error if invoke fails in frontend-only
+                // await invoke('chat_with_ai', { message: "До свидания", context: [] });
+            } catch (e) { console.error(e); }
             setSessionActive(false);
-            setSessionContext([]);
             setIsAwake(false);
         }, 15000);
     };
 
     const handleVoiceCommand = async (command: string) => {
-        console.log('Processing command:', command);
-
-        // Reset session timer
         startSessionTimer();
-
-        // Add to context
-        setSessionContext(prev => [...prev, `User: ${command}`]);
-
         try {
-            // Send to backend AI
-            const response = await invoke<string>('chat_with_ai', {
+            await invoke<string>('chat_with_ai', {
                 message: command,
-                context: sessionContext.join('\n')
+                context: ""
             });
-
-            console.log('AI Response:', response);
-            setSessionContext(prev => [...prev, `AI: ${response}`]);
-        } catch (error) {
-            console.error('AI Error:', error);
-        }
-
+            // console.log("AI:", response);
+        } catch (error) { console.error(error); }
         setTranscript('');
     };
 
-    const handleToggle = () => {
-        if (!recognition.current) {
-            alert('Распознавание речи не поддерживается в вашем браузере');
-            return;
+    const handleGesture = (gesture: string) => {
+        // console.log('Gesture detected:', gesture);
+        if (gesture === 'OPEN_PALM') {
+            if (!isAwake) {
+                setIsAwake(true);
+                setSessionActive(true);
+                invoke('system_speak', { text: 'Да, мой повелитель?', voice: null }).catch(() => { });
+                startSessionTimer();
+            }
+            setIsExpanded(true); // Expand galaxy on open palm
+        } else if (gesture === 'CLOSED_FIST') {
+            if (isAwake) handleToggle();
+            setIsExpanded(false); // Shrink on close
         }
+    };
 
+    const handleToggle = () => {
+        if (!recognition.current) return;
         if (isListening) {
-            // Stop listening
-            console.log('Stopping recognition...');
             recognition.current.stop();
             setIsListening(false);
             setSessionActive(false);
-            setSessionContext([]);
             setIsAwake(false);
-            if (sessionTimerRef.current) {
-                clearTimeout(sessionTimerRef.current);
-            }
         } else {
-            // Start listening
-            console.log('Starting recognition...');
             try {
                 recognition.current.start();
                 setIsListening(true);
-            } catch (e) {
-                console.error('Failed to start recognition:', e);
-            }
+            } catch (e) { console.error(e); }
         }
     };
 
@@ -249,78 +147,121 @@ export function HomePage() {
     }
 
     return (
-        <div className="relative min-h-screen bg-gradient-to-br from-gray-900 via-purple-900/20 to-gray-900 overflow-hidden">
-            <ParticleNetwork />
+        <div className="relative w-full h-screen bg-[#050510] overflow-hidden">
+            {/* 3D Scene Layer */}
+            <div className="absolute inset-0 z-0">
+                <Canvas camera={{ position: [0, 0, 8], fov: 45 }}>
+                    <Suspense fallback={null}>
+                        <ambientLight intensity={0.5} />
+                        <pointLight position={[10, 10, 10]} intensity={1} color="#a78bfa" />
 
-            <div className="relative z-10 flex flex-col items-center justify-center min-h-screen p-8">
-                <div className="text-center space-y-12">
-                    {/* Title with voice-reactive crown */}
-                    <div className="relative">
-                        <StarCrown audioLevel={audioLevel} />
-                        <h1 className="text-7xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 bg-clip-text text-transparent mb-4 animate-pulse-slow">
-                            MONARCH
-                        </h1>
-                        <p className="text-purple-300/80 text-lg tracking-widest">
-                            Голосовой ассистент нового поколения
-                        </p>
-                    </div>
+                        {/* The Crown Particles */}
+                        <CrownParticles
+                            count={4000}
+                            radius={4}
+                            handPos={handPos}
+                            isExpanded={isExpanded}
+                        />
 
-                    {/* Voice Status */}
-                    <VoiceStatus
-                        isListening={isListening}
-                        isAwake={isAwake}
-                        transcript={transcript}
-                        onToggle={handleToggle}
+                        {/* Interactive Mic Button */}
+                        <MicButton3D
+                            isListening={isListening}
+                            isActive={isAwake}
+                            onClick={handleToggle}
+                        />
+
+                        {/* Controls restricted */}
+                        <OrbitControls
+                            enableZoom={false}
+                            enablePan={false}
+                            minPolarAngle={Math.PI / 2.5}
+                            maxPolarAngle={Math.PI / 1.5}
+                            rotateSpeed={0.5}
+                        />
+
+                        <Environment files="/textures/env_map.hdr" />
+                    </Suspense>
+                </Canvas>
+            </div>
+
+            {/* UI Overlay Layer */}
+            <div className="relative z-10 flex flex-col justify-between h-full pointer-events-none p-12">
+                {/* Header */}
+                <div className="text-center mt-8">
+                    <h1 className="text-6xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 bg-clip-text text-transparent mb-2 animate-pulse-slow tracking-wider font-outfit">
+                        MONARCH
+                    </h1>
+                    <p className="text-purple-300/60 text-sm tracking-[0.3em] uppercase">
+                        AI Interface v2.0
+                    </p>
+                </div>
+
+                {/* Status / Transcript */}
+                <div className="text-center mb-20 space-y-4">
+
+                    {/* Gesture Controls */}
+                    <HandTracker
+                        onGesture={handleGesture}
+                        onHandMove={(x, y) => setHandPos({ x, y })}
                     />
 
-                    {/* Session Status */}
-                    {sessionActive && (
-                        <div className="text-green-400 text-sm animate-fade-in">
-                            ✓ Сессия активна
-                        </div>
-                    )}
+                    <div className="h-20 flex items-center justify-center">
+                        {transcript ? (
+                            <div className="relative group">
+                                <div className="absolute -inset-1 bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
+                                <div className="relative px-8 py-4 bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl ring-1 ring-white/10 flex items-center gap-4 animate-fade-in-up">
+                                    <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_10px_rgba(74,222,128,0.5)]" />
+                                    <p className="text-xl text-white font-light tracking-wide font-outfit">
+                                        "{transcript}"
+                                    </p>
+                                </div>
+                            </div>
+                        ) : isListening ? (
+                            <div className="flex items-center gap-3 px-6 py-3 bg-white/5 backdrop-blur-sm rounded-full border border-white/10 animate-pulse">
+                                <div className="flex gap-1 h-4 items-center">
+                                    <span className="w-1 h-2 bg-purple-400 rounded-full animate-[music-bar_0.5s_ease-in-out_infinite]" />
+                                    <span className="w-1 h-4 bg-pink-400 rounded-full animate-[music-bar_0.6s_ease-in-out_infinite]" />
+                                    <span className="w-1 h-3 bg-purple-400 rounded-full animate-[music-bar_0.7s_ease-in-out_infinite]" />
+                                </div>
+                                <p className="text-purple-200/80 text-sm font-medium tracking-wider">LISTENING</p>
+                            </div>
+                        ) : (
+                            <p className="text-white/20 text-xs tracking-[0.2em] uppercase hover:text-white/40 transition-colors cursor-default">
+                                Click Sphere to Activate
+                            </p>
+                        )}
+                    </div>
 
-                    {/* Mode Switch */}
-                    <button
-                        onClick={() => setMode('chat')}
-                        className="px-6 py-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-sm transition-all text-white hover:scale-105 active:scale-95 flex items-center gap-2 mx-auto"
-                    >
-                        <MessageSquare className="w-5 h-5" />
-                        Чат-режим
-                    </button>
+                    {/* Chat Mode Switch */}
+                    <div className="pointer-events-auto">
+                        <button
+                            onClick={() => setMode('chat')}
+                            className="px-6 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/5 backdrop-blur-sm transition-all text-purple-200/80 hover:text-white hover:scale-105 active:scale-95 flex items-center gap-2 mx-auto text-sm"
+                        >
+                            <MessageSquare className="w-4 h-4" />
+                            Open Chat
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
     );
 }
 
-// Levenshtein distance function
 const levenshteinDistance = (a: string, b: string) => {
     if (a.length === 0) return b.length;
     if (b.length === 0) return a.length;
-
     const matrix = [];
-
-    for (let i = 0; i <= b.length; i++) {
-        matrix[i] = [i];
-    }
-
-    for (let j = 0; j <= a.length; j++) {
-        matrix[0][j] = j;
-    }
-
+    for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+    for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
     for (let i = 1; i <= b.length; i++) {
         for (let j = 1; j <= a.length; j++) {
             if (b.charAt(i - 1) === a.charAt(j - 1)) {
                 matrix[i][j] = matrix[i - 1][j - 1];
             } else {
-                matrix[i][j] = Math.min(
-                    matrix[i - 1][j - 1] + 1,
-                    Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1)
-                );
+                matrix[i][j] = Math.min(matrix[i - 1][j - 1] + 1, Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1));
             }
         }
     }
-
     return matrix[b.length][a.length];
 };

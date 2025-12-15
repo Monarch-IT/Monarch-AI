@@ -7,8 +7,8 @@ mod local_ai;
 mod tts;
 mod system_commands;
 mod command_executor;
-mod cloud_sync;
 mod learning_engine;
+mod intent_parser;
 
 use tauri::Manager;
 use std::process::Command;
@@ -16,11 +16,8 @@ use std::os::windows::process::CommandExt;
 use rusqlite::{Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
 use ai_core::AiManager;
-use local_ai::AiResponse;
 use commands::{open_url, execute_system_command};
-use automation::Automation;
 use tokio::sync::Mutex;
-use mongodb::bson;
 
 // Database models
 #[derive(Debug, Serialize, Deserialize)]
@@ -206,20 +203,7 @@ async fn learn_command(
 ) -> Result<(), String> {
     let ai_manager = state.ai_manager.lock().await;
     
-    // Save to MongoDB (Cloud) if available
-    if let Some(client) = &ai_manager.mongo_client {
-        let db = client.database("monarch_db");
-        let collection = db.collection::<bson::Document>("learned_commands");
-        
-        let doc = bson::doc! {
-            "command": command.to_lowercase(),
-            "action_type": &action_type,
-            "action_data": &action_data,
-            "created_at": bson::DateTime::now(),
-        };
-        
-        let _ = collection.insert_one(doc, None).await;
-    }
+    // Save to SQLite (Local) logic continues below...
 
     // Save to SQLite (Local Backup)
     let conn = Connection::open(&ai_manager.db_path).map_err(|e| e.to_string())?;
@@ -294,18 +278,18 @@ async fn open_website_command(url: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn chat_with_ai(message: String, context: Option<String>, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    use crate::intent_parser::{IntentParser, Intent, intent_to_command};
+    
     // 0. Check if we are in learning mode (User is answering a previous question)
     {
         let mut pending = state.pending_learning.lock().await;
         if let Some(trigger) = pending.take() {
             // User input 'message' is the action for 'trigger'
-            // We need to ask AI to parse this action to get command/target
-            let local_ai = state.local_ai.lock().await;
-            let parse_prompt = format!("User wants to map command '{}' to action '{}'. Convert this action to JSON command.", trigger, message);
-            let ai_response = local_ai.ask(&parse_prompt, None).await?;
+            // Try to parse the action using intent parser first
+            let intent = IntentParser::parse(&message);
             
-            if let (Some(cmd), Some(target)) = (ai_response.command, ai_response.target) {
-                // Learn it
+            if let Some((cmd, target)) = intent_to_command(&intent) {
+                // Learn this mapping
                 let mut learning_engine = state.learning_engine.lock().await;
                 learning_engine.learn_command(trigger.clone(), cmd.clone(), target.clone()).await;
                 
@@ -316,27 +300,67 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
                 // Execute it immediately
                 let _ = command_executor::execute(&cmd, &target).await;
                 return Ok(response);
+            } else {
+                // Fallback to AI parsing
+                let local_ai = state.local_ai.lock().await;
+                let parse_prompt = format!("User wants to map command '{}' to action '{}'. Convert this action to JSON command.", trigger, message);
+                let ai_response = local_ai.ask(&parse_prompt, None).await?;
+                
+                if let (Some(cmd), Some(target)) = (ai_response.command, ai_response.target) {
+                    let mut learning_engine = state.learning_engine.lock().await;
+                    learning_engine.learn_command(trigger.clone(), cmd.clone(), target.clone()).await;
+                    
+                    let response = format!("Понял! Теперь команда '{}' будет выполнять: {}", trigger, message);
+                    let tts = state.tts_engine.lock().await;
+                    let _ = tts.speak(&response).await;
+                    
+                    let _ = command_executor::execute(&cmd, &target).await;
+                    return Ok(response);
+                }
             }
         }
     }
 
-    // 1. Check for learned/seeded commands first (Fuzzy Match)
+    // 1. PRIORITY: Check Intent Parser FIRST (keyword-based, instant)
+    let intent = IntentParser::parse(&message);
+    println!("🎯 Intent parsed: {:?}", intent);
+    
+    if intent != Intent::Unknown {
+        if let Some((cmd, target)) = intent_to_command(&intent) {
+            println!("⚡ Intent matched! Executing: {} -> {}", cmd, target);
+            
+            match command_executor::execute(&cmd, &target).await {
+                Ok(msg) => {
+                    // Learn successful command for future use
+                    let mut learning_engine = state.learning_engine.lock().await;
+                    learning_engine.learn_command(message.clone(), cmd.clone(), target.clone()).await;
+                    
+                    // Speak success message
+                    let tts = state.tts_engine.lock().await;
+                    let _ = tts.speak(&msg).await;
+                    return Ok(msg);
+                }
+                Err(e) => {
+                    println!("❌ Intent command failed: {}, falling back to AI", e);
+                }
+            }
+        }
+    }
+
+    // 2. Check for learned/seeded commands (Fuzzy Match)
     let known_command = {
         let learning_engine = state.learning_engine.lock().await;
         learning_engine.find_command(&message).cloned()
     };
 
     if let Some(cmd) = known_command {
-        println!("⚡ Found learned command: {} -> {} ({})", message, cmd.command, cmd.target);
+        println!("📚 Found learned command: {} -> {} ({})", message, cmd.command, cmd.target);
         
-        // Execute directly
         match command_executor::execute(&cmd.command, &cmd.target).await {
             Ok(msg) => {
-                // Record success to reinforce
                 let mut learning_engine = state.learning_engine.lock().await;
                 learning_engine.record_success(&cmd.trigger).await;
                 
-                // Speak success message
                 let tts = state.tts_engine.lock().await;
                 let _ = tts.speak(&msg).await;
                 return Ok(msg);
@@ -345,49 +369,64 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
         }
     }
 
-    // 2. Ask Local AI with context
+    // 3. Ask Local AI with context (last resort)
     let local_ai = state.local_ai.lock().await;
     let ai_response = local_ai.ask(&message, context.as_deref()).await?;
 
-    // 3. Handle Question (Unknown Command)
-    if ai_response.r#type == "question" {
-        let mut pending = state.pending_learning.lock().await;
-        *pending = Some(message.clone());
-        
-        let response_text = ai_response.response.clone().unwrap_or("Я не понял команду. Что мне сделать?".to_string());
+    // 4. Handle Pure Answer (Chat)
+    if ai_response.r#type == "answer" {
+        let response_text = ai_response.response.clone().unwrap_or_default();
         let tts = state.tts_engine.lock().await;
         let _ = tts.speak(&response_text).await;
         return Ok(response_text);
     }
 
-    // 4. Speak the response
-    let response_text = ai_response.response.clone().unwrap_or_default();
-    let tts = state.tts_engine.lock().await;
-    let _ = tts.speak(&response_text).await;
+    // 5. Handle Clarification/Unknown Command
+    if ai_response.r#type == "question" {
+        let mut pending = state.pending_learning.lock().await;
+        *pending = Some(message.clone());
+        
+        let response_text = ai_response.response.clone().unwrap_or_else(|| {
+             format!("Извините, я не распознал команду '{}'.", message)
+        });
+        
+        let tts = state.tts_engine.lock().await;
+        let _ = tts.speak(&response_text).await;
+        return Ok(response_text);
+    }
 
-    // 5. Execute command if present
+    // 5. Execute AI-provided command if present
     if ai_response.r#type == "action" {
         if let (Some(cmd), Some(target)) = (ai_response.command.clone(), ai_response.target.clone()) {
-            println!("🤖 Executing command: {} -> {}", cmd, target);
+            let response_text = ai_response.response.clone().unwrap_or_default();
+            
+            // Speak first
+            let tts = state.tts_engine.lock().await;
+            let _ = tts.speak(&response_text).await;
+            drop(tts);
+            
+            println!("🤖 Executing AI command: {} -> {}", cmd, target);
             match command_executor::execute(&cmd, &target).await {
                 Ok(msg) => {
                     println!("✅ Command success: {}", msg);
                     
                     // Learn successful command
                     let mut learning_engine = state.learning_engine.lock().await;
-                    learning_engine.learn_command(
-                        message.clone(),
-                        cmd.clone(),
-                        target.clone()
-                    ).await;
+                    learning_engine.learn_command(message.clone(), cmd.clone(), target.clone()).await;
                     println!("📚 Learned command: {}", message);
                 }
-                Err(e) => println!("❌ Command failed: {}", e),
+                Err(e) => println!("❌ AI Command failed: {}", e),
             }
+            
+            return Ok(response_text);
         }
     }
 
-    // 6. Return text to frontend
+    // 6. Return AI response text (for conversational queries)
+    let response_text = ai_response.response.clone().unwrap_or_default();
+    let tts = state.tts_engine.lock().await;
+    let _ = tts.speak(&response_text).await;
+    
     Ok(response_text)
 }
 
@@ -397,12 +436,16 @@ fn main() {
         .setup(|app| {
             let app_handle = app.handle();
 
-            // Auto-launch Ollama (Hidden)
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            let _ = Command::new("ollama")
-                .arg("serve")
-                .creation_flags(CREATE_NO_WINDOW)
-                .spawn();
+            // Start Ollama Sidecar (silently)
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                let _ = Command::new("ollama")
+                    .arg("serve")
+                    .creation_flags(0x08000000) // CREATE_NO_WINDOW
+                    .spawn()
+                    .map_err(|e| println!("⚠️ Failed to auto-start Ollama: {}", e));
+            }
             println!("🚀 Ollama started in background");
             
             // Initialize Database
@@ -416,7 +459,15 @@ fn main() {
                 // Initialize Local AI
                 let app_data_dir = app_handle_clone.path().app_data_dir().unwrap();
                 let db_path = app_data_dir.join("monarch.db");
-                let local_ai = local_ai::LocalAI::new(db_path);
+                let mut local_ai = local_ai::LocalAI::new(db_path);
+                
+                // Load Embedded Model (Mistral)
+                println!("⏳ Loading embedded AI model...");
+                if let Err(e) = local_ai.load_model(&app_handle_clone).await {
+                    eprintln!("❌ Failed to load model: {}", e);
+                } else {
+                    println!("✅ Embedded AI model ready (STUB)");
+                }
                 
                 (ai_manager, local_ai)
             });

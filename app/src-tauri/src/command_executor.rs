@@ -11,9 +11,7 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
             commands::open_url(target);
             Ok(format!("Открываю URL: {}", target))
         }
-        "generate_image" => {
-            system_commands::generate_image(target)
-        }
+
         "system_control" => {
             match target {
                 // Громкость
@@ -177,6 +175,28 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
         }
         "search" => {
             system_commands::search_web(target)
+        }
+        "office" => {
+            // Format: "word|name" or "excel|name" or "ppt|name"
+            let parts: Vec<&str> = target.split('|').collect();
+            match parts.get(0) {
+                Some(&"word") => {
+                    let name = parts.get(1).unwrap_or(&"Новый документ");
+                    system_commands::create_word_document(name)
+                }
+                Some(&"excel") => {
+                    let name = parts.get(1).unwrap_or(&"Новая таблица");
+                    system_commands::create_excel_document(name)
+                }
+                Some(&"ppt") => {
+                    let name = parts.get(1).unwrap_or(&"Новая презентация");
+                    system_commands::create_powerpoint(name)
+                }
+                Some(&"open_word") => system_commands::open_word(),
+                Some(&"open_excel") => system_commands::open_excel(),
+                Some(&"open_ppt") => system_commands::open_powerpoint(),
+                _ => Err(format!("Неизвестная Office команда: {:?}", parts.get(0)))
+            }
         }
         _ => Err(format!("Неизвестная команда: {}", command)),
     }

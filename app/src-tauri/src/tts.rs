@@ -50,12 +50,4 @@ $synth.Speak('{}')
         println!("🔊 Speaking: {}", text);
         Ok(())
     }
-
-    pub fn set_rate(&mut self, rate: i32) {
-        self.rate = rate.clamp(-10, 10);
-    }
-
-    pub fn set_volume(&mut self, volume: i32) {
-        self.volume = volume.clamp(0, 100);
-    }
 }

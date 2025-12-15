@@ -1,6 +1,5 @@
 use std::fs;
 use std::os::windows::process::CommandExt;
-use std::path::Path;
 use std::process::Command as StdCommand;
 
 // File Management Commands
@@ -131,16 +130,6 @@ pub fn switch_virtual_desktop(direction: &str) -> Result<String, String> {
     }
 
     Ok(format!("Переключаю рабочий стол: {}", direction))
-}
-
-// Генерация изображений
-pub fn generate_image(prompt: &str) -> Result<String, String> {
-    let url = format!(
-        "https://image.pollinations.ai/prompt/{}",
-        prompt.replace(" ", "%20")
-    );
-    open_website(&url)?;
-    Ok(format!("Генерирую изображение: {}", prompt))
 }
 
 // Управление яркостью
@@ -591,4 +580,114 @@ pub fn search_web(query: &str) -> Result<String, String> {
         query.replace(" ", "+")
     );
     open_website(&search_url)
+}
+
+// ========== OFFICE INTEGRATION ==========
+
+/// Создание документа Word
+pub fn create_word_document(name: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let documents_path =
+            std::env::var("USERPROFILE").unwrap_or("C:\\Users\\Public".to_string());
+        let file_path = format!("{}\\Documents\\{}.docx", documents_path, name);
+
+        let script = format!(
+            r#"
+            $word = New-Object -ComObject Word.Application
+            $word.Visible = $true
+            $doc = $word.Documents.Add()
+            $doc.SaveAs("{}")
+            "#,
+            file_path.replace("\\", "\\\\")
+        );
+
+        StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to create Word document: {}", e))?;
+
+        return Ok(format!("Создаю документ Word: {}", name));
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    Err("Office integration is only available on Windows".to_string())
+}
+
+/// Создание таблицы Excel
+pub fn create_excel_document(name: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let documents_path =
+            std::env::var("USERPROFILE").unwrap_or("C:\\Users\\Public".to_string());
+        let file_path = format!("{}\\Documents\\{}.xlsx", documents_path, name);
+
+        let script = format!(
+            r#"
+            $excel = New-Object -ComObject Excel.Application
+            $excel.Visible = $true
+            $wb = $excel.Workbooks.Add()
+            $wb.SaveAs("{}")
+            "#,
+            file_path.replace("\\", "\\\\")
+        );
+
+        StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to create Excel document: {}", e))?;
+
+        return Ok(format!("Создаю таблицу Excel: {}", name));
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    Err("Office integration is only available on Windows".to_string())
+}
+
+/// Создание презентации PowerPoint
+pub fn create_powerpoint(name: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let documents_path =
+            std::env::var("USERPROFILE").unwrap_or("C:\\Users\\Public".to_string());
+        let file_path = format!("{}\\Documents\\{}.pptx", documents_path, name);
+
+        let script = format!(
+            r#"
+            $ppt = New-Object -ComObject PowerPoint.Application
+            $ppt.Visible = [Microsoft.Office.Core.MsoTriState]::msoTrue
+            $pres = $ppt.Presentations.Add()
+            $pres.SaveAs("{}")
+            "#,
+            file_path.replace("\\", "\\\\")
+        );
+
+        StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to create PowerPoint: {}", e))?;
+
+        return Ok(format!("Создаю презентацию: {}", name));
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    Err("Office integration is only available on Windows".to_string())
+}
+
+/// Открыть Word (просто запустить приложение)
+pub fn open_word() -> Result<String, String> {
+    launch_app("Microsoft Word")
+}
+
+/// Открыть Excel (просто запустить приложение)
+pub fn open_excel() -> Result<String, String> {
+    launch_app("Microsoft Excel")
+}
+
+/// Открыть PowerPoint (просто запустить приложение)
+pub fn open_powerpoint() -> Result<String, String> {
+    launch_app("Microsoft PowerPoint")
 }

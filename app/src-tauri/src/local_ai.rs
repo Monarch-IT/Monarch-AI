@@ -1,253 +1,175 @@
-use reqwest;
+use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
-use rusqlite::Connection;
+use reqwest::Client;
+use serde_json::json;
 
-const OLLAMA_API_URL: &str = "http://127.0.0.1:11434/api/chat";
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiResponse {
-    pub r#type: String,
+    pub r#type: String, // "action", "answer", "question"
     pub command: Option<String>,
     pub target: Option<String>,
     pub response: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct OllamaMessage {
-    role: String,
-    content: String,
-}
-
-#[derive(Debug, Serialize)]
-struct OllamaOptions {
-    num_ctx: i32,
-    temperature: f32,
-}
-
-#[derive(Debug, Serialize)]
-struct OllamaRequest {
-    model: String,
-    messages: Vec<OllamaMessage>,
-    stream: bool,
-    format: Option<String>,
-    keep_alive: String,
-    options: OllamaOptions,
-}
-
-#[derive(Debug, Deserialize)]
-struct OllamaResponse {
-    message: OllamaMessage,
-}
-
 pub struct LocalAI {
-    db_path: std::path::PathBuf,
-    model: String,
+    db_path: PathBuf,
+    client: Client,
+    model_name: String,
 }
 
 impl LocalAI {
-    pub fn new(db_path: std::path::PathBuf) -> Self {
-        Self {
+    pub fn new(db_path: PathBuf) -> Self {
+        Self { 
             db_path,
-            model: "tinyllama".to_string(),
+            client: Client::new(),
+            model_name: String::new(), // Will be set in load_model
+        }
+    }
+
+    pub async fn load_model(&mut self, _app_handle: &tauri::AppHandle) -> Result<(), String> {
+        println!("⏳ Connecting to Local AI (Ollama)...");
+        // Test connection and get models
+        let res = self.client.get("http://localhost:11434/api/tags").send().await;
+        
+        match res {
+            Ok(resp) => {
+                if resp.status().is_success() {
+                    // Parse model list
+                    let body = resp.text().await.unwrap_or_default();
+                    let json: serde_json::Value = serde_json::from_str(&body)
+                        .map_err(|_| "Failed to parse model list".to_string())?;
+                    
+                    if let Some(models) = json["models"].as_array() {
+                        if models.is_empty() {
+                            return Err("Ollama is running but no models are installed. Run 'ollama pull llama3'".to_string());
+                        }
+
+                        // Smart selection: Prefer llama3, then mistral, then others
+                        let model_names: Vec<String> = models.iter()
+                            .filter_map(|m| m["name"].as_str().map(|s| s.to_string()))
+                            .collect();
+
+                        let selected = if let Some(m) = model_names.iter().find(|n| n.contains("llama3")) {
+                            m.clone()
+                        } else if let Some(m) = model_names.iter().find(|n| n.contains("mistral")) {
+                            m.clone()
+                        } else if let Some(m) = model_names.iter().find(|n| n.contains("gemma")) {
+                            m.clone()
+                        } else if let Some(m) = model_names.iter().find(|n| n.contains("phi")) {
+                            m.clone()
+                        } else {
+                            model_names[0].clone() // Fallback to first available
+                        };
+
+                        println!("✅ Local AI (Ollama) connected. Using model: {}", selected);
+                        self.model_name = selected;
+                        Ok(())
+                    } else {
+                        Err("Invalid Ollama response format".to_string())
+                    }
+                } else {
+                    println!("⚠️ Local AI reachable but returned status: {}", resp.status());
+                    Err(format!("Ollama status error: {}", resp.status()))
+                }
+            }
+            Err(e) => {
+                println!("❌ Could not connect to Ollama at http://localhost:11434.");
+                Err(format!("Connection error: {}. Ensure 'ollama serve' is running.", e))
+            }
         }
     }
 
     pub async fn ask(&self, user_input: &str, context: Option<&str>) -> Result<AiResponse, String> {
-        let history_context = self.get_recent_context(2)?;  // Уменьшено для скорости
-        let system_prompt = self.build_system_prompt();
-        let mut messages = Vec::new();
-        
-        messages.push(OllamaMessage {
-            role: "system".to_string(),
-            content: system_prompt,
-        });
-
-        if !history_context.is_empty() {
-            messages.push(OllamaMessage {
-                role: "system".to_string(),
-                content: format!("История:\n{}", history_context),
-            });
+        if self.model_name.is_empty() {
+             return Err("AI Model not loaded. Check Ollama connection.".to_string());
         }
 
-        if let Some(ctx) = context {
-            messages.push(OllamaMessage {
-                role: "system".to_string(),
-                content: format!("Контекст:\n{}", ctx),
-            });
-        }
+        let system_prompt = r#"You are Monarch AI, an advanced autonomous desktop assistant.
+Your goal is to intelligently help the user by either executing system commands or engaging in helpful conversation.
+You MUST output your response in STRICT JSON format. Do not output markdown blocks or extra text.
 
-        messages.push(OllamaMessage {
-            role: "user".to_string(),
-            content: user_input.to_string(),
+SCHEMA:
+{
+  "type": "action" | "answer" | "question",
+  "command": "open_app" | "open_url" | "system_control" | "file_operation" | "office" | "search" | null,
+  "target": "string (app name, url, volume_50, etc)" | null,
+  "response": "Brief text to speak to the user"
+}
+
+RULES:
+1. If the user greets (Hello, Hi) or asks a general question -> set "type": "answer", "command": null.
+2. If the user gives a command (Open Chrome, Volume 50, Shutdown) -> set "type": "action", "command": "...", "target": "...".
+3. If the command is unclear -> set "type": "question".
+4. For "Volume 50" -> command: "system_control", target: "volume_50".
+5. For "Open Youtube" -> command: "open_url", target: "youtube.com".
+
+EXAMPLES:
+
+User: "Привет" (Hello)
+AI: {"type": "answer", "command": null, "target": null, "response": "Привет! Чем могу помочь?"}
+
+User: "Как дела?" (How are you?)
+AI: {"type": "answer", "command": null, "target": null, "response": "Всё отлично! Готов к работе."}
+
+User: "Открой Google Chrome"
+AI: {"type": "action", "command": "open_app", "target": "chrome", "response": "Запускаю Chrome."}
+
+User: "Звук на 50"
+AI: {"type": "action", "command": "system_control", "target": "volume_50", "response": "Устанавливаю громкость на 50%."}
+
+User: "Кто такой Илон Маск?"
+AI: {"type": "answer", "command": null, "target": null, "response": "Илон Маск — это генеральный директор SpaceX и Tesla."}
+
+User: "Создай папку Work"
+AI: {"type": "action", "command": "file_operation", "target": "create_folder|Work", "response": "Создаю папку Work."}
+"#;
+        
+        // Build Prompt
+        let full_prompt = format!("{}\nContext: {}\nUser: {}\nAI:", system_prompt, context.unwrap_or("None"), user_input);
+
+        let request_body = json!({
+            "model": self.model_name,
+            "prompt": full_prompt,
+            "stream": false,
+            "format": "json" // Ollama supports strict JSON mode
         });
 
-        let response_text = self.query_ollama(messages).await?;
-        let ai_response = self.parse_response(&response_text, user_input)?;
-        let response_text_to_save = ai_response.response.clone().unwrap_or_default();
-        self.save_to_history(user_input, &response_text_to_save)?;
-        
-        Ok(ai_response)
-    }
+        println!("📤 Sending request to Ollama ({})", self.model_name);
 
-    async fn query_ollama(&self, messages: Vec<OllamaMessage>) -> Result<String, String> {
-        let client = reqwest::Client::new();
-        
-        let request_body = OllamaRequest {
-            model: self.model.clone(),
-            messages,
-            stream: false,
-            format: Some("json".to_string()),
-            keep_alive: "-1m".to_string(),
-            options: OllamaOptions {
-                num_ctx: 512,        // Уменьшен для скорости <0.2s
-                temperature: 0.1,    // Минимальная для детерминизма
-            },
-        };
-
-        let response = client
-            .post(OLLAMA_API_URL)
+        let res = self.client.post("http://localhost:11434/api/generate")
             .json(&request_body)
             .send()
             .await
-            .map_err(|e| format!("Ollama request failed: {}", e))?;
+            .map_err(|e| format!("Failed to send request: {}", e))?;
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let error_text = response.text().await.unwrap_or_default();
-            
-            if status.as_u16() == 404 {
-                return Err(format!("Модель '{}' не найдена. Пожалуйста, выполните 'ollama pull {}' в терминале.", self.model, self.model));
-            }
-            
-            return Err(format!("Ollama error {}: {}", status, error_text));
+        if !res.status().is_success() {
+            return Err(format!("Ollama API returned error: {}", res.status()));
         }
 
-        let ollama_response: OllamaResponse = response
-            .json()
-            .await
-            .map_err(|e| format!("Failed to parse Ollama response: {}", e))?;
+        let body_text = res.text().await.map_err(|e| format!("Failed to read body: {}", e))?;
+        
+        // Parse Ollama Response (Line-by-line JSON if streaming, but we used stream:false)
+        // Ollama 'generate' response structure: { "response": "actual text", "done": true, ... }
+        let ollama_json: serde_json::Value = serde_json::from_str(&body_text)
+            .map_err(|e| format!("Failed to parse Ollama wrapper JSON: {}", e))?;
 
-        Ok(ollama_response.message.content)
-    }
+        let actual_response_text = ollama_json["response"].as_str()
+            .ok_or("No 'response' field in Ollama output")?;
 
-    fn build_system_prompt(&self) -> String {
-        r#"You are Monarch AI, a helpful assistant.
-RESPONSE FORMAT: JSON ONLY.
-Fields:
-- "type": "action", "answer", or "question"
-- "command": command name (optional)
-- "target": command argument (optional)
-- "response": text response in Russian
-
-COMMANDS:
-- open_app (target: app name)
-- open_url (target: url)
-- system_control (target: volume_up, volume_down, mute, shutdown, restart, sleep, lock, time, date)
-- generate_image (target: description)
-
-EXAMPLES:
-User: "Open YouTube"
-{"type":"action","command":"open_url","target":"https://youtube.com","response":"Открываю YouTube"}
-
-User: "Generate a cat image"
-{"type":"action","command":"generate_image","target":"cat in space","response":"Генерирую изображение кота"}
-
-User: "Activate Protocol Omega" (Unknown command)
-{"type":"question","response":"Я не знаю команду 'Activate Protocol Omega'. Что она должна делать?"}
-
-IMPORTANT:
-- If you don't know a command, return "type": "question" and ask for clarification.
-- NO markdown code blocks.
-- Valid JSON only.
-- Response in Russian."#.to_string()
-    }
-
-    fn parse_response(&self, json_str: &str, _user_input: &str) -> Result<AiResponse, String> {
-        // 1. Clean up JSON string (remove markdown, whitespace)
-        let clean_json = if let Some(start) = json_str.find('{') {
-            if let Some(end) = json_str.rfind('}') {
-                &json_str[start..=end]
-            } else {
-                json_str.trim()
+        // Now parse the INNER JSON (our schema)
+        let ai_response = match serde_json::from_str::<AiResponse>(actual_response_text) {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                // Fallback if not JSON
+                AiResponse {
+                    r#type: "answer".to_string(),
+                    command: None,
+                    target: None, // explicit None
+                    response: Some(actual_response_text.to_string()),
+                }
             }
-        } else {
-            json_str.trim()
         };
 
-        // 2. Try parsing as standard AiResponse
-        if let Ok(response) = serde_json::from_str::<AiResponse>(clean_json) {
-            return Ok(response);
-        }
-
-        // 3. Try parsing as generic Value to handle fallbacks
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(clean_json) {
-            // Handle {"text": "..."} format (common in some models)
-            if let Some(text) = value.get("text").and_then(|v| v.as_str()) {
-                return Ok(AiResponse {
-                    r#type: "answer".to_string(),
-                    command: None,
-                    target: None,
-                    response: Some(text.to_string()),
-                });
-            }
-            
-            // Handle {"response": "..."} only
-            if let Some(response) = value.get("response").and_then(|v| v.as_str()) {
-                return Ok(AiResponse {
-                    r#type: "answer".to_string(),
-                    command: None,
-                    target: None,
-                    response: Some(response.to_string()),
-                });
-            }
-        }
-
-        // 4. Fallback: Treat entire string as response if it's not JSON
-        println!("⚠️ JSON parse failed. Raw: {}", clean_json);
-        Ok(AiResponse {
-            r#type: "answer".to_string(),
-            command: None,
-            target: None,
-            response: Some(json_str.trim().to_string()),
-        })
-    }
-
-    fn get_recent_context(&self, limit: i32) -> Result<String, String> {
-        let conn = Connection::open(&self.db_path).map_err(|e| e.to_string())?;
-        
-        let mut stmt = conn.prepare(
-            "SELECT role, content FROM chat_history ORDER BY id DESC LIMIT ?"
-        ).map_err(|e| e.to_string())?;
-        
-        let rows = stmt.query_map([limit], |row| {
-            let role: String = row.get(0)?;
-            let content: String = row.get(1)?;
-            Ok(format!("{}: {}", role, content))
-        }).map_err(|e| e.to_string())?;
-
-        let mut context = Vec::new();
-        for row in rows {
-            context.push(row.map_err(|e| e.to_string())?);
-        }
-        context.reverse();
-        
-        Ok(context.join("\n"))
-    }
-
-    fn save_to_history(&self, user_input: &str, ai_response: &str) -> Result<(), String> {
-        let conn = Connection::open(&self.db_path).map_err(|e| e.to_string())?;
-        let timestamp = chrono::Utc::now().to_rfc3339();
-        
-        conn.execute(
-            "INSERT INTO chat_history (role, content, timestamp) VALUES (?1, ?2, ?3)",
-            ["user", user_input, &timestamp],
-        ).map_err(|e| e.to_string())?;
-
-        conn.execute(
-            "INSERT INTO chat_history (role, content, timestamp) VALUES (?1, ?2, ?3)",
-            ["assistant", ai_response, &timestamp],
-        ).map_err(|e| e.to_string())?;
-        
-        Ok(())
+        Ok(ai_response)
     }
 }
