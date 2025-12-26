@@ -49,6 +49,7 @@ pub enum Intent {
     Search(String),
 
     Brightness(u32),
+    Chat(String),
     Unknown,
 }
 
@@ -127,6 +128,12 @@ lazy_static! {
 
     // Number extraction regex
     static ref NUMBER_REGEX: Regex = Regex::new(r"\d+").unwrap();
+
+    // Greeting keywords
+    static ref GREETING_KEYWORDS: Vec<&'static str> = vec![
+        "привет", "здравствуй", "добрый день", "доброе утро", "добрый вечер",
+        "хэллоу", "ку", "здарова", "хай", "hello", "hi", "hey"
+    ];
 }
 
 pub struct IntentParser;
@@ -135,6 +142,28 @@ impl IntentParser {
     pub fn parse(input: &str) -> Intent {
         let input_lower = input.to_lowercase();
         let input_lower = input_lower.trim();
+
+        // Strip punctuation and wake words to be extra safe
+        let mut input_str = input_lower
+            .chars()
+            .filter(|c| !c.is_ascii_punctuation())
+            .collect::<String>();
+
+        let wake_words = vec![
+            "монарх",
+            "monarch",
+            "манарх",
+            "монах",
+            "манах",
+            "монар",
+            "мунарх",
+            "манар",
+        ];
+        for word in wake_words {
+            input_str = input_str.replace(word, "");
+        }
+        let input_str = input_str.trim().to_string();
+        let input_lower = input_str.as_str();
 
         // 1. Check for volume with number first (громкость 50)
         if let Some(level) = Self::extract_volume_level(&input_lower) {
@@ -181,6 +210,24 @@ impl IntentParser {
         if Self::matches_any(&input_lower, &PLAY_PAUSE_KEYWORDS) {
             return Intent::Media(MediaAction::PlayPause);
         }
+
+        // 6. Greetings / Simple Chat (Fast Path < 0.1s)
+        if Self::matches_any(&input_lower, &GREETING_KEYWORDS) {
+            return Intent::Chat("Привет! Чем могу помочь?".to_string());
+        }
+
+        if input_lower.contains("как дела") || input_lower.contains("how are you") {
+            return Intent::Chat("Всё отлично! Готов к работе. Чем могу помочь?".to_string());
+        }
+
+        if input_lower == "кто ты"
+            || input_lower == "кто за штурвалом"
+            || input_lower.contains("who are you")
+        {
+            return Intent::Chat(
+                "Я Monarch AI — ваш персональный автономный помощник v2.0.".to_string(),
+            );
+        }
         if Self::matches_any(&input_lower, &NEXT_TRACK_KEYWORDS) {
             return Intent::Media(MediaAction::Next);
         }
@@ -224,6 +271,34 @@ impl IntentParser {
             }
         }
 
+        // Fallback: Standalone app names
+        let standalone_apps = vec![
+            "хром",
+            "chrome",
+            "дискорд",
+            "discord",
+            "телеграм",
+            "telegram",
+            "телега",
+            "стим",
+            "steam",
+            "код",
+            "code",
+            "ворд",
+            "word",
+            "эксель",
+            "excel",
+            "блокнот",
+            "notepad",
+            "калькулятор",
+            "calc",
+            "спотифай",
+            "spotify",
+        ];
+        if standalone_apps.contains(&input_lower) {
+            return Intent::App(input_lower.to_string());
+        }
+
         // 10. Music special case
         if input_lower.contains("музык") || input_lower.contains("music") {
             return Intent::Media(MediaAction::PlayPause);
@@ -233,7 +308,16 @@ impl IntentParser {
     }
 
     fn matches_any(input: &str, keywords: &[&str]) -> bool {
-        keywords.iter().any(|k| input.contains(k))
+        let input_lower = input.to_lowercase();
+        // Check for whole word match
+        keywords.iter().any(|k| {
+            let k_lower = k.to_lowercase();
+            // A simple way is to check with spaces or at start/end
+            input_lower == k_lower
+                || input_lower.starts_with(&format!("{} ", k_lower))
+                || input_lower.ends_with(&format!(" {}", k_lower))
+                || input_lower.contains(&format!(" {} ", k_lower))
+        })
     }
 
     fn extract_volume_level(input: &str) -> Option<u32> {
@@ -360,6 +444,7 @@ pub fn intent_to_command(intent: &Intent) -> Option<(String, String)> {
         }
         Intent::Search(query) => Some(("search".to_string(), query.clone())),
 
+        Intent::Chat(_) => None,
         Intent::Unknown => None,
     }
 }

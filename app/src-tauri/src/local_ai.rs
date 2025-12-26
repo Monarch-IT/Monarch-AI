@@ -5,10 +5,11 @@ use serde_json::json;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiResponse {
-    pub r#type: String, // "action", "answer", "question"
+    pub r#type: String, // "action", "answer", "question", "agent_step"
     pub command: Option<String>,
     pub target: Option<String>,
     pub response: Option<String>,
+    pub automation_id: Option<String>, // For agent_click/type
 }
 
 pub struct LocalAI {
@@ -84,44 +85,37 @@ impl LocalAI {
              return Err("AI Model not loaded. Check Ollama connection.".to_string());
         }
 
-        let system_prompt = r#"You are Monarch AI, an advanced autonomous desktop assistant.
-Your goal is to intelligently help the user by either executing system commands or engaging in helpful conversation.
-You MUST output your response in STRICT JSON format. Do not output markdown blocks or extra text.
+        let system_prompt = r#"You are Monarch AI, an advanced autonomous desktop assistant and AI AGENT.
+Your goal is to intelligently help the user by executing system commands or acting as an agent using the OS DOM system.
+You MUST output your response in STRICT JSON format.
 
 SCHEMA:
 {
-  "type": "action" | "answer" | "question",
-  "command": "open_app" | "open_url" | "system_control" | "file_operation" | "office" | "search" | null,
-  "target": "string (app name, url, volume_50, etc)" | null,
+  "type": "action" | "answer" | "agent_step",
+  "command": "open_app" | "get_dom" | "agent_click" | "agent_type" | "open_url" | "system_control" | null,
+  "target": "string name or window title" | null,
+  "automation_id": "string id from DOM" | null,
   "response": "Brief text to speak to the user"
 }
 
-RULES:
-1. If the user greets (Hello, Hi) or asks a general question -> set "type": "answer", "command": null.
-2. If the user gives a command (Open Chrome, Volume 50, Shutdown) -> set "type": "action", "command": "...", "target": "...".
-3. If the command is unclear -> set "type": "question".
-4. For "Volume 50" -> command: "system_control", target: "volume_50".
-5. For "Open Youtube" -> command: "open_url", target: "youtube.com".
+AGENT RULES:
+1. When asked to do something complex (e.g. "Create a PyCharm project"), start by using "command": "get_dom" to see what's on screen.
+2. If the app is not open, use "command": "open_app" first.
+3. Once you have the DOM (which will be provided in Context), use "agent_click" or "agent_type" with the "automation_id" to interact.
+4. "agent_step" type indicates you are in the middle of a multi-step task.
+5. You can see the OS DOM tree in the 'Context' field if it was previously requested.
+
+GENERAL RULES:
+1. Decisive: Default to an action/agent_step if possible.
+2. Language: Default to Russian. Person: Professional, efficient.
+3. Strip "Monarch/Монарх" from the start.
 
 EXAMPLES:
+User: "Открой PyCharm и создай проект Калькулятор"
+AI: {"type": "agent_step", "command": "open_app", "target": "pycharm", "response": "Запускаю PyCharm для создания проекта."}
 
-User: "Привет" (Hello)
-AI: {"type": "answer", "command": null, "target": null, "response": "Привет! Чем могу помочь?"}
-
-User: "Как дела?" (How are you?)
-AI: {"type": "answer", "command": null, "target": null, "response": "Всё отлично! Готов к работе."}
-
-User: "Открой Google Chrome"
-AI: {"type": "action", "command": "open_app", "target": "chrome", "response": "Запускаю Chrome."}
-
-User: "Звук на 50"
-AI: {"type": "action", "command": "system_control", "target": "volume_50", "response": "Устанавливаю громкость на 50%."}
-
-User: "Кто такой Илон Маск?"
-AI: {"type": "answer", "command": null, "target": null, "response": "Илон Маск — это генеральный директор SpaceX и Tesla."}
-
-User: "Создай папку Work"
-AI: {"type": "action", "command": "file_operation", "target": "create_folder|Work", "response": "Создаю папку Work."}
+User: "Что ты видишь в окне PyCharm?"
+AI: {"type": "action", "command": "get_dom", "target": "PyCharm", "response": "Анализирую структуру окна PyCharm."}
 "#;
         
         // Build Prompt

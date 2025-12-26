@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Monarch AI Launcher Design System */
+:root {
+  --bg-black: #050505;
+  --accent-purple: #8b5cf6;
+  --accent-pink: #ec4899;
+  --card-bg: rgba(20, 20, 20, 0.7);
+  --border-white: rgba(255, 255, 255, 0.1);
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-black);
+  color: white;
+  font-family: 'Inter', sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+.launcher-container {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at top right, rgba(139, 92, 246, 0.15), transparent),
+    radial-gradient(circle at bottom left, rgba(236, 72, 153, 0.1), transparent);
+}
+
+.glass-card {
+  background: var(--card-bg);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-white);
+  border-radius: 20px;
+  padding: 24px;
+  transition: all 0.3s ease;
+}
+
+.version-card:hover {
+  border-color: var(--accent-purple);
+  box-shadow: 0 0 30px rgba(139, 92, 246, 0.2);
+}
+
+.btn-primary {
+  background: linear-gradient(to right, var(--accent-purple), var(--accent-pink));
+  border: none;
+  border-radius: 12px;
+  color: white;
+  padding: 12px 24px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.btn-primary:hover {
+  transform: scale(1.05);
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-white);
+  border-radius: 12px;
+  color: white;
+  padding: 12px 24px;
+  cursor: pointer;
+}

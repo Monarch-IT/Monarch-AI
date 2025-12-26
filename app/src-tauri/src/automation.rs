@@ -74,7 +74,34 @@ impl Automation {
         m.insert("стим", "steam");
         m.insert("код", "code");
         m.insert("настройки", "ms-settings:");
+        m.insert("хром", "chrome");
+        m.insert("браузер", "chrome");
+        m.insert("ютуб", "https://youtube.com");
+        m.insert("гугл", "https://google.com");
+        m.insert("гмейл", "https://gmail.com");
+        m.insert("поиск", "https://google.com");
+        m.insert("почта", "https://gmail.com");
 
         m
+    }
+
+    pub fn open_app_and_wait(app_name: &str, window_title: &str) -> Result<String, String> {
+        Self::open_app(app_name)?;
+        
+        // Wait up to 10 seconds for the window to appear
+        for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            #[cfg(target_os = "windows")]
+            {
+                let automation = uiautomation::UIAutomation::new().map_err(|e| e.to_string())?;
+                let root = automation.get_root_element().map_err(|e| e.to_string())?;
+                let matcher = automation.create_matcher().contains_name(window_title).depth(1);
+                if let Ok(_) = matcher.find_first(&root) {
+                    return Ok(format!("Приложение {} открыто, окно {} готово.", app_name, window_title));
+                }
+            }
+        }
+        
+        Err(format!("Таймаут ожидания окна '{}'", window_title))
     }
 }

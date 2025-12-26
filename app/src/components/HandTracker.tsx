@@ -5,9 +5,10 @@ import Webcam from 'react-webcam';
 interface HandTrackerProps {
     onGesture: (gesture: string) => void;
     onHandMove?: (x: number, y: number) => void;
+    visible: boolean;
 }
 
-export const HandTracker = ({ onGesture, onHandMove }: HandTrackerProps) => {
+export const HandTracker = ({ onGesture, onHandMove, visible }: HandTrackerProps) => {
     const webcamRef = useRef<Webcam>(null);
     const handLandmarkerRef = useRef<HandLandmarker | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
@@ -26,16 +27,14 @@ export const HandTracker = ({ onGesture, onHandMove }: HandTrackerProps) => {
                         delegate: "GPU"
                     },
                     runningMode: "VIDEO",
-                    numHands: 1
+                    numHands: 2 // Allow scanning 2 hands to pick best
                 });
                 console.log('HandLandmarker loaded');
                 setIsLoaded(true);
             } catch (e) {
-                alert("HandTracking Error: " + e);
+                console.error("HandTracking Error: " + e);
             }
         };
-
-
 
         loadLandmarker();
     }, []);
@@ -57,22 +56,36 @@ export const HandTracker = ({ onGesture, onHandMove }: HandTrackerProps) => {
                 const results = handLandmarkerRef.current.detectForVideo(video, now);
 
                 if (results.landmarks.length > 0) {
-                    // Landmarks: 0=Wrist, 9=MiddleFingerMcp
-                    const lm = results.landmarks[0];
+                    // AIM-To-Primary: Pick the "largest" hand (closest to camera)
+                    // Heuristic: Distance between Wrist (0) and Middle Finger MCP (9)
+                    let bestHand = results.landmarks[0];
+                    let maxScale = 0;
 
-                    // --- POSITION TRAKCING ---
-                    // Helper to flip X (mirror effect) because webcam is mirrored
+                    for (const hand of results.landmarks) {
+                        // Calculate scale (distance in normalized coords)
+                        const dx = hand[9].x - hand[0].x;
+                        const dy = hand[9].y - hand[0].y;
+                        const scale = Math.sqrt(dx * dx + dy * dy);
+
+                        if (scale > maxScale) {
+                            maxScale = scale;
+                            bestHand = hand;
+                        }
+                    }
+
+                    // Use the best hand
+                    const lm = bestHand;
+
+                    // --- POSITION TRACKING ---
+                    // Flip X for mirror effect
                     const normalizedX = 1 - lm[9].x;
                     const normalizedY = lm[9].y;
 
                     if (onHandMove) {
                         onHandMove(normalizedX, normalizedY);
                     }
-                    // -------------------------
 
-                    // Check if hand is open (Tips significantly above wrist y-axis, assuming upright hand)
-                    // Note: MediaPipe Y is normalized 0-1 (Top-Bottom). So Tip Y < Wrist Y means "Up".
-
+                    // --- GESTURE RECOGNITION ---
                     const isFingersExtended =
                         lm[8].y < lm[5].y && // Index
                         lm[12].y < lm[9].y && // Middle
@@ -80,12 +93,12 @@ export const HandTracker = ({ onGesture, onHandMove }: HandTrackerProps) => {
                         lm[20].y < lm[17].y;  // Pinky
 
                     const currentTime = Date.now();
-                    if (currentTime - lastGestureTime.current > 1000) { // 1 sec cooldown
+                    if (currentTime - lastGestureTime.current > 1000) {
                         if (isFingersExtended) {
-                            onGesture('OPEN_PALM'); // Maps to WAKE
+                            onGesture('OPEN_PALM');
                             lastGestureTime.current = currentTime;
                         } else {
-                            // Check for Fist (All tips below/near knuckles)
+                            // Check for Fist
                             const isFist =
                                 lm[8].y > lm[6].y &&
                                 lm[12].y > lm[10].y &&
@@ -93,7 +106,7 @@ export const HandTracker = ({ onGesture, onHandMove }: HandTrackerProps) => {
                                 lm[20].y > lm[18].y;
 
                             if (isFist) {
-                                onGesture('CLOSED_FIST'); // Maps to SLEEP/CLOSE
+                                onGesture('CLOSED_FIST');
                                 lastGestureTime.current = currentTime;
                             }
                         }
@@ -113,8 +126,7 @@ export const HandTracker = ({ onGesture, onHandMove }: HandTrackerProps) => {
     }, [isLoaded, onGesture, onHandMove]);
 
     return (
-        <div className="fixed bottom-4 left-4 z-50 opacity-100 w-32 h-24 rounded-lg overflow-hidden border border-white/20 pointer-events-none">
-            {/* Hidden webcam unless debug needed */}
+        <div className={`fixed bottom-4 left-4 z-50 w-32 h-24 rounded-lg overflow-hidden border border-white/20 pointer-events-none transition-opacity duration-500 ${visible ? 'opacity-100' : 'opacity-0'}`}>
             <Webcam
                 ref={webcamRef}
                 audio={false}

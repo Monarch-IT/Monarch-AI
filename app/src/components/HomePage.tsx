@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, Camera, CameraOff } from 'lucide-react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment } from '@react-three/drei';
 import { CrownParticles } from './Three/CrownParticles';
@@ -11,6 +11,7 @@ import { invoke } from '@tauri-apps/api/core';
 export function HomePage() {
     const [mode, setMode] = useState<'voice' | 'chat'>('voice');
     const [isListening, setIsListening] = useState(false);
+    const [cameraVisible, setCameraVisible] = useState(true);
     const [isAwake, setIsAwake] = useState(false);
     const [transcript, setTranscript] = useState('');
     const [sessionActive, setSessionActive] = useState(false);
@@ -18,9 +19,15 @@ export function HomePage() {
     const sessionTimerRef = useRef<number | null>(null);
     const recognition = useRef<any>(null);
 
+    // Wake word aliases for better Russian recognition
+    const WAKE_WORDS = ['монарх', 'monarch', 'манарх', 'монах', 'манах', 'монар', 'мунарх', 'манар'];
+
     // Hand Tracking State (Normalized 0..1)
     const [handPos, setHandPos] = useState<{ x: number, y: number } | null>(null);
     const [isExpanded, setIsExpanded] = useState(false); // Galaxy expansion state
+
+    const isListeningRef = useRef(isListening);
+    useEffect(() => { isListeningRef.current = isListening; }, [isListening]);
 
     // Initialize Web Speech API
     useEffect(() => {
@@ -32,88 +39,109 @@ export function HomePage() {
 
             recognition.current.onresult = (event: any) => {
                 const current = event.resultIndex;
-                const transcriptText = event.results[current][0].transcript
-                    .toLowerCase()
-                    .replace(/[.,!?;:]/g, '')
-                    .trim();
+                const result = event.results[current];
+                // Aggressive punctuation stripping
+                const rawText = result[0].transcript.toLowerCase();
+                const transcriptText = rawText.replace(/[.,!?;:]/g, "").trim();
+
+                // Update UI transcript (interim)
                 setTranscript(transcriptText);
 
-                if (event.results[current].isFinal) {
-                    // Check for wake word
-                    const wakeWords = ['монарх', 'monarch'];
-                    const isWakeWord = wakeWords.some(word => {
-                        if (transcriptText.includes(word)) return true;
-                        return levenshteinDistance(transcriptText, word) <= 2;
-                    });
+                // --- INTERIM WAKE DETECTION ---
+                const hasWakeWord = WAKE_WORDS.some(word => transcriptText.includes(word));
 
-                    if (!isAwake && !sessionActive) {
-                        if (isWakeWord) {
-                            setIsAwake(true);
-                            setSessionActive(true);
-                            invoke('system_speak', { text: 'Слушаю вас', voice: null });
-                            startSessionTimer();
+                if (!isAwake && hasWakeWord) {
+                    console.log("⚡ Wake word detected (Interim):", transcriptText);
+                    setIsAwake(true);
+                    setSessionActive(true);
+                    startSessionTimer();
+
+                    invoke('system_speak', { text: 'Слушаю вас', voice: null });
+                }
+
+                if (result.isFinal) {
+                    console.log("📝 Final Transcript:", transcriptText);
+
+                    if (isAwake) {
+                        // Strip wake word and execute
+                        let commandPart = transcriptText;
+                        WAKE_WORDS.forEach(word => {
+                            commandPart = commandPart.replace(word, "");
+                        });
+                        commandPart = commandPart.trim();
+
+                        if (commandPart.length > 1) {
+                            console.log("🚀 Executing:", commandPart);
+                            handleVoiceCommand(commandPart);
                         }
-                    } else {
-                        handleVoiceCommand(transcriptText);
                     }
                 }
             };
 
             recognition.current.onerror = (event: any) => {
-                if (event.error !== 'no-speech' && event.error !== 'audio-capture') {
+                console.error("🎙️ Speech Error:", event.error);
+                if (event.error === 'not-allowed') {
                     setIsListening(false);
                 }
             };
 
             recognition.current.onend = () => {
-                if (isListening) {
-                    try { recognition.current.start(); } catch (e) { console.error(e); }
+                console.log("🎙️ Speech Recognition ended.");
+                if (isListeningRef.current) {
+                    console.log("🔄 Auto-restarting recognition...");
+                    try { recognition.current.start(); } catch (e) { /* ignore already started */ }
                 }
             };
         }
 
         return () => {
             if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
+            if (recognition.current) recognition.current.stop();
         };
-    }, []);
+    }, [isAwake, sessionActive]); // Remove isListening from deps to prevent re-init
 
     const startSessionTimer = () => {
         if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
         sessionTimerRef.current = setTimeout(async () => {
-            try {
-                // Remove context to avoid error if invoke fails in frontend-only
-                // await invoke('chat_with_ai', { message: "До свидания", context: [] });
-            } catch (e) { console.error(e); }
             setSessionActive(false);
             setIsAwake(false);
-        }, 15000);
+        }, 30000); // 30s timeout
     };
 
     const handleVoiceCommand = async (command: string) => {
+        const cleanCommand = command.trim();
+        if (!cleanCommand) return;
+
+        console.log("👻 Phantom Command (Voice -> Text):", cleanCommand);
         startSessionTimer();
+
         try {
-            await invoke<string>('chat_with_ai', {
-                message: command,
-                context: ""
+            // This 'phantom' call mirrors ChatMode.tsx exactly, 
+            // ensuring the command engine processes it fully and executes it.
+            const response = await invoke<string>('chat_with_ai', {
+                message: cleanCommand,
+                context: null
             });
-            // console.log("AI:", response);
-        } catch (error) { console.error(error); }
+            console.log("🦾 Execution Status:", response);
+        } catch (error) {
+            console.error("❌ Phantom Command Failed:", error);
+        }
         setTranscript('');
     };
 
     const handleGesture = (gesture: string) => {
-        // console.log('Gesture detected:', gesture);
         if (gesture === 'OPEN_PALM') {
-            if (!isAwake) {
-                setIsAwake(true);
-                setSessionActive(true);
-                invoke('system_speak', { text: 'Да, мой повелитель?', voice: null }).catch(() => { });
-                startSessionTimer();
+            // V2 Logic: Open Palm -> Only Start Mic (Listening), DO NOT Wake AI Logic
+            if (!isListening) {
+                try {
+                    recognition.current.start();
+                    setIsListening(true);
+                } catch (e) { console.error(e); }
             }
-            setIsExpanded(true); // Expand galaxy on open palm
+            setIsExpanded(true);
         } else if (gesture === 'CLOSED_FIST') {
-            if (isAwake) handleToggle();
-            setIsExpanded(false); // Shrink on close
+            if (isListening) handleToggle();
+            setIsExpanded(false);
         }
     };
 
@@ -148,14 +176,12 @@ export function HomePage() {
 
     return (
         <div className="relative w-full h-screen bg-[#050510] overflow-hidden">
-            {/* 3D Scene Layer */}
             <div className="absolute inset-0 z-0">
                 <Canvas camera={{ position: [0, 0, 8], fov: 45 }}>
                     <Suspense fallback={null}>
                         <ambientLight intensity={0.5} />
                         <pointLight position={[10, 10, 10]} intensity={1} color="#a78bfa" />
 
-                        {/* The Crown Particles */}
                         <CrownParticles
                             count={4000}
                             radius={4}
@@ -163,14 +189,14 @@ export function HomePage() {
                             isExpanded={isExpanded}
                         />
 
-                        {/* Interactive Mic Button */}
                         <MicButton3D
                             isListening={isListening}
                             isActive={isAwake}
+                            isExpanded={isExpanded}
+                            handPos={handPos}
                             onClick={handleToggle}
                         />
 
-                        {/* Controls restricted */}
                         <OrbitControls
                             enableZoom={false}
                             enablePan={false}
@@ -184,9 +210,7 @@ export function HomePage() {
                 </Canvas>
             </div>
 
-            {/* UI Overlay Layer */}
             <div className="relative z-10 flex flex-col justify-between h-full pointer-events-none p-12">
-                {/* Header */}
                 <div className="text-center mt-8">
                     <h1 className="text-6xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 bg-clip-text text-transparent mb-2 animate-pulse-slow tracking-wider font-outfit">
                         MONARCH
@@ -196,11 +220,9 @@ export function HomePage() {
                     </p>
                 </div>
 
-                {/* Status / Transcript */}
                 <div className="text-center mb-20 space-y-4">
-
-                    {/* Gesture Controls */}
                     <HandTracker
+                        visible={cameraVisible}
                         onGesture={handleGesture}
                         onHandMove={(x, y) => setHandPos({ x, y })}
                     />
@@ -216,27 +238,33 @@ export function HomePage() {
                                     </p>
                                 </div>
                             </div>
+                        ) : isAwake ? (
+                            <div className="flex items-center gap-3 px-6 py-3 bg-purple-500/20 backdrop-blur-sm rounded-full border border-purple-500/30 animate-pulse shadow-[0_0_20px_rgba(168,85,247,0.4)]">
+                                <p className="text-purple-100 text-sm font-medium tracking-wider">AWAITING COMMAND</p>
+                            </div>
                         ) : isListening ? (
-                            <div className="flex items-center gap-3 px-6 py-3 bg-white/5 backdrop-blur-sm rounded-full border border-white/10 animate-pulse">
-                                <div className="flex gap-1 h-4 items-center">
-                                    <span className="w-1 h-2 bg-purple-400 rounded-full animate-[music-bar_0.5s_ease-in-out_infinite]" />
-                                    <span className="w-1 h-4 bg-pink-400 rounded-full animate-[music-bar_0.6s_ease-in-out_infinite]" />
-                                    <span className="w-1 h-3 bg-purple-400 rounded-full animate-[music-bar_0.7s_ease-in-out_infinite]" />
-                                </div>
-                                <p className="text-purple-200/80 text-sm font-medium tracking-wider">LISTENING</p>
+                            <div className="flex items-center gap-3 px-6 py-3 bg-white/5 backdrop-blur-sm rounded-full border border-white/10">
+                                <p className="text-purple-200/50 text-sm font-medium tracking-wider">LISTENING FOR "MONARCH"</p>
                             </div>
                         ) : (
                             <p className="text-white/20 text-xs tracking-[0.2em] uppercase hover:text-white/40 transition-colors cursor-default">
-                                Click Sphere to Activate
+                                Wake with Hand or Click Sphere
                             </p>
                         )}
                     </div>
 
-                    {/* Chat Mode Switch */}
-                    <div className="pointer-events-auto">
+                    <div className="pointer-events-auto flex items-center justify-center gap-4">
+                        <button
+                            onClick={() => setCameraVisible(!cameraVisible)}
+                            className="p-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/5 backdrop-blur-sm transition-all text-purple-200/80 hover:text-white hover:scale-105 active:scale-95"
+                            title={cameraVisible ? "Hide Camera" : "Show Camera"}
+                        >
+                            {cameraVisible ? <Camera className="w-4 h-4" /> : <CameraOff className="w-4 h-4" />}
+                        </button>
+
                         <button
                             onClick={() => setMode('chat')}
-                            className="px-6 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/5 backdrop-blur-sm transition-all text-purple-200/80 hover:text-white hover:scale-105 active:scale-95 flex items-center gap-2 mx-auto text-sm"
+                            className="px-6 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/5 backdrop-blur-sm transition-all text-purple-200/80 hover:text-white hover:scale-105 active:scale-95 flex items-center gap-2 text-sm"
                         >
                             <MessageSquare className="w-4 h-4" />
                             Open Chat
@@ -247,21 +275,3 @@ export function HomePage() {
         </div>
     );
 }
-
-const levenshteinDistance = (a: string, b: string) => {
-    if (a.length === 0) return b.length;
-    if (b.length === 0) return a.length;
-    const matrix = [];
-    for (let i = 0; i <= b.length; i++) matrix[i] = [i];
-    for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
-    for (let i = 1; i <= b.length; i++) {
-        for (let j = 1; j <= a.length; j++) {
-            if (b.charAt(i - 1) === a.charAt(j - 1)) {
-                matrix[i][j] = matrix[i - 1][j - 1];
-            } else {
-                matrix[i][j] = Math.min(matrix[i - 1][j - 1] + 1, Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1));
-            }
-        }
-    }
-    return matrix[b.length][a.length];
-};

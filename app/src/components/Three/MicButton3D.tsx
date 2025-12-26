@@ -1,84 +1,188 @@
-import { useRef } from 'react';
+import { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MeshDistortMaterial, Sphere } from '@react-three/drei';
 import * as THREE from 'three';
 
 interface MicButton3DProps {
     isListening: boolean;
-    isActive: boolean; // True when wake word detected or user interacting
+    isActive: boolean;
+    isExpanded?: boolean;
+    handPos?: { x: number, y: number } | null; // New prop for gravity effect
     onClick: () => void;
 }
 
-export const MicButton3D = ({ isListening, isActive, onClick }: MicButton3DProps) => {
+export const MicButton3D = ({ isListening, isActive, isExpanded = false, handPos, onClick }: MicButton3DProps) => {
     const groupRef = useRef<THREE.Group>(null!);
+    const holeRef = useRef<THREE.Mesh>(null!);
+    const diskRef = useRef<THREE.Points>(null!);
+    const shellRef = useRef<THREE.Points>(null!);
 
-    // Animation constants
-    // User said: "Split if not used" -> "Merge if used"
-    // User said: "Split if not used" -> "Merge if used"
+    // --- PARTICLE GENERATION ---
+    // User mid-review: "Slightly fewer particles, but denser (larger size/thick look)"
+    const diskCount = 800;
+    const shellCount = 600;
 
-    // Let's model "Split" as two spheres moving apart
-    const leftRef = useRef<THREE.Mesh>(null!);
-    const rightRef = useRef<THREE.Mesh>(null!);
+    const diskData = useMemo(() => {
+        const pos = new Float32Array(diskCount * 3);
+        const cols = new Float32Array(diskCount * 3);
+        const color = new THREE.Color();
+
+        for (let i = 0; i < diskCount; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const r = 0.6 + Math.pow(Math.random(), 1.5) * 1.8;
+
+            pos[i * 3] = r * Math.cos(theta);
+            pos[i * 3 + 1] = (Math.random() - 0.5) * 0.05;
+            pos[i * 3 + 2] = r * Math.sin(theta);
+
+            const h = 0.7 + (Math.random() * 0.15); // Monarch colors
+            color.setHSL(h, 0.9, 0.6);
+            cols[i * 3] = color.r;
+            cols[i * 3 + 1] = color.g;
+            cols[i * 3 + 2] = color.b;
+        }
+        return { pos, cols };
+    }, []);
+
+    const shellData = useMemo(() => {
+        const pos = new Float32Array(shellCount * 3);
+        const cols = new Float32Array(shellCount * 3);
+        const color = new THREE.Color();
+
+        for (let i = 0; i < shellCount; i++) {
+            // Spherical distribution (Photon Sphere)
+            const phi = Math.acos(2 * Math.random() - 1);
+            const theta = 2 * Math.PI * Math.random();
+            const r = 0.55 + Math.random() * 0.15; // Tight shell around horizon
+
+            pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+            pos[i * 3 + 2] = r * Math.cos(phi);
+
+            color.setHSL(0.75, 0.8, 0.7);
+            cols[i * 3] = color.r;
+            cols[i * 3 + 1] = color.g;
+            cols[i * 3 + 2] = color.b;
+        }
+        return { pos, cols };
+    }, []);
 
     useFrame((state) => {
         const t = state.clock.elapsedTime;
 
-        // Rotation logic
-        if (groupRef.current) {
-            groupRef.current.rotation.y = t * 0.5;
-            groupRef.current.rotation.z = Math.sin(t * 0.5) * 0.1;
+        // --- GRAVITY CALCULATION ---
+        let gravityForce = 1.0;
+        if (handPos) {
+            // Calculate distance from screen center (0.5, 0.5) to handPos
+            const dx = handPos.x - 0.5;
+            const dy = handPos.y - 0.5;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            // Invert distance: closer hand -> higher force. Max force at dist=0
+            gravityForce = THREE.MathUtils.clamp(1.0 + (0.5 - dist) * 4.0, 1.0, 3.0);
         }
 
-        // "Split" Logic
-        const splitDistance = isActive ? 0 : 0.6; // 0 = Merged, 0.6 = Split
+        // 1. EVENT HORIZON DYNAMICS (Refraction & Stability)
+        if (holeRef.current) {
+            // Remove size pulsing entirely for stability
+            holeRef.current.scale.setScalar(1.0);
 
-        if (leftRef.current && rightRef.current) {
-            // Smooth lerp to target position
-            leftRef.current.position.x = THREE.MathUtils.lerp(leftRef.current.position.x, -splitDistance, 0.1);
-            rightRef.current.position.x = THREE.MathUtils.lerp(rightRef.current.position.x, splitDistance, 0.1);
+            // Dynamic Material Refraction (Distort & Speed)
+            const material = holeRef.current.material as any;
+            if (material) {
+                // At IDLE (gravityForce = 1.0), distort ~0.2, speed ~1.0
+                // At proximity (gravityForce = 3.0), distort ~1.0, speed ~4.0
+                // listening speed boost
+                const listeningBoost = isListening ? 2.0 : 0.0;
 
-            // Pulse scale when listening
-            const scale = isListening ? 1 + Math.sin(t * 10) * 0.1 : 1;
-            leftRef.current.scale.setScalar(scale);
-            rightRef.current.scale.setScalar(scale);
+                const targetDistort = 0.2 + (gravityForce - 1.0) * 0.4;
+                const targetSpeed = 1.0 + (gravityForce - 1.0) * 1.5 + listeningBoost;
+
+                material.distort = THREE.MathUtils.lerp(material.distort, targetDistort, 0.1);
+                material.speed = THREE.MathUtils.lerp(material.speed, targetSpeed, 0.1);
+            }
+
+            holeRef.current.rotation.y = t * 0.15 * gravityForce;
+        }
+
+        // 2. ACCRETION DISK DYNAMICS
+        if (diskRef.current) {
+            const baseSpin = isExpanded ? 3.0 : 1.0;
+            diskRef.current.rotation.y += 0.01 * baseSpin * gravityForce;
+
+            // Interaction: Pull disk inward on gravity
+            const targetDiskScale = isExpanded ? 0.6 : 1.0;
+            const pullScale = targetDiskScale / (gravityForce * 0.8);
+            diskRef.current.scale.lerp(new THREE.Vector3(pullScale, 1.0, pullScale), 0.1);
+        }
+
+        // 3. PHOTON SHELL DISTORTION
+        if (shellRef.current) {
+            shellRef.current.rotation.x = t * 0.1;
+            shellRef.current.rotation.z = t * 0.15 * gravityForce;
+        }
+
+        if (groupRef.current) {
+            groupRef.current.rotation.y = t * 0.1;
         }
     });
 
     return (
         <group ref={groupRef} onClick={onClick} onPointerOver={() => document.body.style.cursor = 'pointer'} onPointerOut={() => document.body.style.cursor = 'auto'}>
-            {/* Connector energy between parts */}
-            {!isActive && (
-                <pointLight position={[0, 0, 0]} intensity={2} color="#8b5cf6" distance={2} />
-            )}
 
-            {/* Left Hemisphere */}
-            <Sphere ref={leftRef} args={[0.4, 32, 32]} position={[-0.5, 0, 0]}>
+            {/* BLACK HOLE CORE */}
+            <Sphere ref={holeRef} args={[0.45, 64, 64]}>
                 <MeshDistortMaterial
-                    color={isActive ? "#a78bfa" : "#4c1d95"} // Brighter when active
-                    attach="material"
-                    distort={0.4}
-                    speed={2}
-                    roughness={0.2}
-                    metalness={0.8}
+                    color={"#050505"}
+                    emissive={"#101010"}
+                    distort={0.5}
+                    speed={3}
+                    roughness={0}
+                    metalness={1}
                 />
             </Sphere>
 
-            {/* Right Hemisphere */}
-            <Sphere ref={rightRef} args={[0.4, 32, 32]} position={[0.5, 0, 0]}>
-                <MeshDistortMaterial
-                    color={isActive ? "#a78bfa" : "#4c1d95"}
-                    attach="material"
-                    distort={0.4}
-                    speed={2}
-                    roughness={0.2}
-                    metalness={0.8}
+            {/* THICK ACCRETION DISK */}
+            <points ref={diskRef}>
+                <bufferGeometry>
+                    <bufferAttribute attach="attributes-position" count={diskCount} array={diskData.pos} itemSize={3} args={[diskData.pos, 3]} />
+                    <bufferAttribute attach="attributes-color" count={diskCount} array={diskData.cols} itemSize={3} args={[diskData.cols, 3]} />
+                </bufferGeometry>
+                <pointsMaterial
+                    size={0.06} // Denser look
+                    vertexColors
+                    transparent
+                    opacity={0.9}
+                    sizeAttenuation={true}
+                    depthWrite={false}
+                    blending={THREE.AdditiveBlending}
                 />
+            </points>
+
+            {/* PHOTON SHELL (Spherical surround) */}
+            <points ref={shellRef}>
+                <bufferGeometry>
+                    <bufferAttribute attach="attributes-position" count={shellCount} array={shellData.pos} itemSize={3} args={[shellData.pos, 3]} />
+                    <bufferAttribute attach="attributes-color" count={shellCount} array={shellData.cols} itemSize={3} args={[shellData.cols, 3]} />
+                </bufferGeometry>
+                <pointsMaterial
+                    size={0.03}
+                    vertexColors
+                    transparent
+                    opacity={0.4}
+                    sizeAttenuation={true}
+                    depthWrite={false}
+                    blending={THREE.AdditiveBlending}
+                />
+            </points>
+
+            {/* Active Glow */}
+            {isActive && <pointLight position={[0, 0, 0]} intensity={3} color="#a78bfa" distance={5} />}
+
+            {/* Fresnel Rim */}
+            <Sphere args={[0.47, 32, 32]}>
+                <meshPhongMaterial color="#4c1d95" transparent opacity={0.2} side={THREE.BackSide} emissive="#8b5cf6" emissiveIntensity={0.6} />
             </Sphere>
 
-            {/* Glow Halo */}
-            {isActive && (
-                <pointLight position={[0, 0, 2]} intensity={3} color="#a78bfa" distance={5} />
-            )}
         </group>
     );
 };

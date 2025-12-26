@@ -9,6 +9,7 @@ mod system_commands;
 mod command_executor;
 mod learning_engine;
 mod intent_parser;
+mod vision_engine;
 
 use tauri::Manager;
 use std::process::Command;
@@ -43,6 +44,7 @@ struct AppState {
     local_ai: Mutex<local_ai::LocalAI>,
     learning_engine: Mutex<learning_engine::LearningEngine>,
     pending_learning: Mutex<Option<String>>,
+    vision_engine: Mutex<vision_engine::VisionEngine>,
 }
 
 // Initialize database
@@ -280,6 +282,12 @@ async fn open_website_command(url: String) -> Result<String, String> {
 async fn chat_with_ai(message: String, context: Option<String>, state: tauri::State<'_, AppState>) -> Result<String, String> {
     use crate::intent_parser::{IntentParser, Intent, intent_to_command};
     
+    println!("📥 Incoming Message: '{}'", message);
+    
+    // 0. Pre-process to see what IntentParser sees
+    let test_intent = IntentParser::parse(&message);
+    println!("🔍 Debug: Message after IntentParser pre-strip: '{:?}'", test_intent);
+
     // 0. Check if we are in learning mode (User is answering a previous question)
     {
         let mut pending = state.pending_learning.lock().await;
@@ -326,6 +334,14 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
     println!("🎯 Intent parsed: {:?}", intent);
     
     if intent != Intent::Unknown {
+        // Handle Fast Path Chat Responses (e.g. Greetings)
+        if let Intent::Chat(response_text) = intent {
+            println!("💬 Fast Path Chat: '{}'", response_text);
+            let tts = state.tts_engine.lock().await;
+            let _ = tts.speak(&response_text).await;
+            return Ok(response_text);
+        }
+
         if let Some((cmd, target)) = intent_to_command(&intent) {
             println!("⚡ Intent matched! Executing: {} -> {}", cmd, target);
             
@@ -370,8 +386,10 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
     }
 
     // 3. Ask Local AI with context (last resort)
+    println!("🤖 Calling AI for: '{}'", message);
     let local_ai = state.local_ai.lock().await;
     let ai_response = local_ai.ask(&message, context.as_deref()).await?;
+    println!("🤖 AI Response: type={}, cmd={:?}, target={:?}", ai_response.r#type, ai_response.command, ai_response.target);
 
     // 4. Handle Pure Answer (Chat)
     if ai_response.r#type == "answer" {
@@ -395,9 +413,11 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
         return Ok(response_text);
     }
 
-    // 5. Execute AI-provided command if present
-    if ai_response.r#type == "action" {
-        if let (Some(cmd), Some(target)) = (ai_response.command.clone(), ai_response.target.clone()) {
+    // 5. Handle AI-provided command or AGENT step
+    if ai_response.r#type == "action" || ai_response.r#type == "agent_step" {
+        if let Some(cmd) = ai_response.command.clone() {
+            let target = ai_response.target.clone().unwrap_or_default();
+            let automation_id = ai_response.automation_id.clone().unwrap_or_default();
             let response_text = ai_response.response.clone().unwrap_or_default();
             
             // Speak first
@@ -405,19 +425,43 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
             let _ = tts.speak(&response_text).await;
             drop(tts);
             
-            println!("🤖 Executing AI command: {} -> {}", cmd, target);
-            match command_executor::execute(&cmd, &target).await {
-                Ok(msg) => {
-                    println!("✅ Command success: {}", msg);
-                    
-                    // Learn successful command
-                    let mut learning_engine = state.learning_engine.lock().await;
-                    learning_engine.learn_command(message.clone(), cmd.clone(), target.clone()).await;
-                    println!("📚 Learned command: {}", message);
-                }
-                Err(e) => println!("❌ AI Command failed: {}", e),
-            }
+            println!("🤖 Agent Action: {} -> {} (ID: {})", cmd, target, automation_id);
             
+            match cmd.as_str() {
+                "get_dom" => {
+                    let vision = state.vision_engine.lock().await;
+                    let dom = if target.is_empty() { vision.get_desktop_tree() } else { vision.get_window_tree(&target) };
+                    if let Ok(tree) = dom {
+                        let dom_json = serde_json::to_string(&tree).unwrap_or_default();
+                        // Recursive call with DOM context for the NEXT step
+                        println!("👁️ DOM captured. Recalling AI with context...");
+                        return chat_with_ai(message, Some(dom_json), state).await;
+                    }
+                },
+                "agent_click" => {
+                    let vision = state.vision_engine.lock().await;
+                    let _ = vision.click_element(&automation_id);
+                },
+                "agent_type" => {
+                    let vision = state.vision_engine.lock().await;
+                    let text = target.clone(); // In this context, target might be the text to type if automation_id is set
+                    let _ = vision.type_text(&automation_id, &text);
+                },
+                "open_app" => {
+                    // Use wait variant if it's an agent step
+                    if ai_response.r#type == "agent_step" {
+                        let _ = automation::Automation::open_app_and_wait(&target, &target);
+                    } else {
+                        let _ = command_executor::execute(&cmd, &target).await;
+                    }
+                },
+                _ => {
+                    let _ = command_executor::execute(&cmd, &target).await;
+                }
+            }
+
+            // If it was an agent step, we should probably check if more steps are needed
+            // but for now we return the verbal confirmation.
             return Ok(response_text);
         }
     }
@@ -428,6 +472,28 @@ async fn chat_with_ai(message: String, context: Option<String>, state: tauri::St
     let _ = tts.speak(&response_text).await;
     
     Ok(response_text)
+}
+
+#[tauri::command]
+async fn get_os_dom(window_title: Option<String>, state: tauri::State<'_, AppState>) -> Result<vision_engine::UiNode, String> {
+    let vision = state.vision_engine.lock().await;
+    if let Some(title) = window_title {
+        vision.get_window_tree(&title)
+    } else {
+        vision.get_desktop_tree()
+    }
+}
+
+#[tauri::command]
+async fn agent_click(automation_id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let vision = state.vision_engine.lock().await;
+    vision.click_element(&automation_id)
+}
+
+#[tauri::command]
+async fn agent_type(automation_id: String, text: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let vision = state.vision_engine.lock().await;
+    vision.type_text(&automation_id, &text)
 }
 
 fn main() {
@@ -488,6 +554,7 @@ fn main() {
                 local_ai: tokio::sync::Mutex::new(local_ai),
                 learning_engine: tokio::sync::Mutex::new(learning_engine),
                 pending_learning: tokio::sync::Mutex::new(None),
+                vision_engine: tokio::sync::Mutex::new(vision_engine::VisionEngine::new()),
             });
 
             Ok(())
@@ -517,7 +584,10 @@ fn main() {
             switch_desktop_command,
             scan_apps_command,
             launch_app_command,
-            open_website_command
+            open_website_command,
+            get_os_dom,
+            agent_click,
+            agent_type
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
