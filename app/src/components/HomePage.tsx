@@ -7,6 +7,7 @@ import { MicButton3D } from './Three/MicButton3D';
 import { ChatMode } from './ChatMode';
 import { HandTracker } from './HandTracker';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 
 export function HomePage() {
     const [mode, setMode] = useState<'voice' | 'chat'>('voice');
@@ -15,6 +16,7 @@ export function HomePage() {
     const [isAwake, setIsAwake] = useState(false);
     const [transcript, setTranscript] = useState('');
     const [sessionActive, setSessionActive] = useState(false);
+    const [isTtsSpeaking, setIsTtsSpeaking] = useState(false);
 
     const sessionTimerRef = useRef<number | null>(null);
     const recognition = useRef<any>(null);
@@ -98,7 +100,26 @@ export function HomePage() {
             if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
             if (recognition.current) recognition.current.stop();
         };
-    }, [isAwake, sessionActive]); // Remove isListening from deps to prevent re-init
+    }, [isAwake, sessionActive]);
+
+    // TTS Speaking Listener - MUTE recognition while TTS is speaking
+    useEffect(() => {
+        const unlisten = listen<{ speaking: boolean }>('tts-status', (event) => {
+            console.log('🔊 TTS Status:', event.payload.speaking);
+            setIsTtsSpeaking(event.payload.speaking);
+            if (event.payload.speaking && recognition.current) {
+                console.log('⏸️ Pausing recognition for TTS...');
+                try { recognition.current.stop(); } catch (e) { /* ignore */ }
+            } else if (!event.payload.speaking && isListeningRef.current && recognition.current) {
+                console.log('▶️ Resuming recognition after TTS...');
+                setTimeout(() => {
+                    try { recognition.current.start(); } catch (e) { /* ignore */ }
+                }, 500); // Small delay to avoid picking up TTS tail
+            }
+        });
+
+        return () => { unlisten.then(fn => fn()); };
+    }, []);
 
     const startSessionTimer = () => {
         if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
@@ -183,7 +204,7 @@ export function HomePage() {
                         <pointLight position={[10, 10, 10]} intensity={1} color="#a78bfa" />
 
                         <CrownParticles
-                            count={4000}
+                            count={2000}
                             radius={4}
                             handPos={handPos}
                             isExpanded={isExpanded}
@@ -237,6 +258,10 @@ export function HomePage() {
                                         "{transcript}"
                                     </p>
                                 </div>
+                            </div>
+                        ) : isTtsSpeaking ? (
+                            <div className="flex items-center gap-3 px-6 py-3 bg-blue-500/20 backdrop-blur-sm rounded-full border border-blue-500/30 animate-pulse shadow-[0_0_20px_rgba(59,130,246,0.4)]">
+                                <p className="text-blue-100 text-sm font-medium tracking-wider">🔊 SPEAKING...</p>
                             </div>
                         ) : isAwake ? (
                             <div className="flex items-center gap-3 px-6 py-3 bg-purple-500/20 backdrop-blur-sm rounded-full border border-purple-500/30 animate-pulse shadow-[0_0_20px_rgba(168,85,247,0.4)]">

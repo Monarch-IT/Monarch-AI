@@ -146,7 +146,7 @@ impl LearningEngine {
             ("гитхаб", "action", "open_url", "github.com"),
         ];
 
-        for (trigger, r#type, cmd, target) in defaults {
+        for (trigger, _type, cmd, target) in defaults {
             if !self.local_cache.contains_key(trigger) {
                 self.learn_command(trigger.to_string(), cmd.to_string(), target.to_string()).await;
             }

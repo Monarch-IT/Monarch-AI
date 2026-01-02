@@ -582,7 +582,42 @@ pub fn search_web(query: &str) -> Result<String, String> {
     open_website(&search_url)
 }
 
+// --- Autonomous Support Commands ---
+
+/// Поиск установленных IDE (VS Code, PyCharm, Visual Studio)
+pub fn find_ide_paths() -> Result<Vec<String>, String> {
+    let mut ides = Vec::new();
+    let apps = scan_installed_apps()?;
+    
+    let keywords = ["code", "visual studio", "pycharm", "intellij", "sublime", "notepad++", "clion"];
+    
+    for app in apps {
+        let app_lower = app.to_lowercase();
+        if keywords.iter().any(|&k| app_lower.contains(k)) {
+            ides.push(app);
+        }
+    }
+    
+    Ok(ides)
+}
+
+/// Поиск шаблонов или похожих файлов для лабораторных работ
+pub fn find_lab_template(subject: &str) -> Result<String, String> {
+    let documents_path = std::env::var("USERPROFILE").unwrap_or("C:\\Users\\Public".to_string());
+    let search_dir = format!("{}\\Documents", documents_path);
+    
+    let pattern = format!("*{}*", subject);
+    let results = search_files(&search_dir, &pattern)?;
+    
+    if let Some(first) = results.first() {
+        Ok(first.clone())
+    } else {
+        Err(format!("Шаблон для '{}' не найден", subject))
+    }
+}
+
 // ========== OFFICE INTEGRATION ==========
+// ... (previous office code)
 
 /// Создание документа Word
 pub fn create_word_document(name: &str) -> Result<String, String> {

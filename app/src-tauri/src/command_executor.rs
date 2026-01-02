@@ -55,6 +55,16 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
                 // IP
                 "ip" => system_commands::get_ip_address(),
                 
+                // Focus Window (Added for Blind Strategy)
+                val if val.starts_with("focus_window|") => {
+                    let parts: Vec<&str> = val.split('|').collect();
+                    if let Some(name) = parts.get(1) {
+                         automation::Automation::focus_window(name)
+                    } else {
+                        Err("Не указано имя окна".to_string())
+                    }
+                }
+
                 _ => {
                     commands::execute_system_command(target);
                     Ok(format!("Выполняю системную команду: {}", target))
@@ -171,6 +181,23 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
                 }
                 Some(&"ip") => system_commands::get_ip_address(),
                 _ => Err(format!("Неизвестная сетевая команда: {:?}", parts.get(0)))
+            }
+        }
+        "autonomous" => {
+            let parts: Vec<&str> = target.split('|').collect();
+            match parts.get(0) {
+                Some(&"find_ides") => {
+                    let ides = system_commands::find_ide_paths()?;
+                    Ok(format!("Найдено IDE: {}", ides.join(", ")))
+                }
+                Some(&"find_lab_template") => {
+                    if let Some(subject) = parts.get(1) {
+                        system_commands::find_lab_template(subject)
+                    } else {
+                        Err("Не указан предмет для поиска".to_string())
+                    }
+                }
+                _ => Err(format!("Неизвестная автономная операция: {:?}", parts.get(0)))
             }
         }
         "search" => {

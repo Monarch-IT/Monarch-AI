@@ -1,6 +1,7 @@
 import { HomePage } from './components/HomePage';
+import { AgentMonitor } from './components/AgentMonitor';
 import { AlertTriangle } from 'lucide-react';
-import { Component } from 'react';
+import { Component, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
 // Error Boundary Component
@@ -47,9 +48,19 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 }
 
 function App() {
+  const [currentWindow, setCurrentWindow] = useState('main');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const win = params.get('window');
+    if (win) {
+      setCurrentWindow(win);
+    }
+  }, []);
+
   return (
     <ErrorBoundary>
-      <HomePage />
+      {currentWindow === 'agent' ? <AgentMonitor /> : <HomePage />}
     </ErrorBoundary>
   );
 }

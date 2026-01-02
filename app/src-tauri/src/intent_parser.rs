@@ -50,6 +50,8 @@ pub enum Intent {
 
     Brightness(u32),
     Chat(String),
+    ActivateWorkMode,
+    Agent(String), // New: Agent command intent
     Unknown,
 }
 
@@ -134,11 +136,50 @@ lazy_static! {
         "привет", "здравствуй", "добрый день", "доброе утро", "добрый вечер",
         "хэллоу", "ку", "здарова", "хай", "hello", "hi", "hey"
     ];
+
+    static ref WORK_MODE_KEYWORDS: Vec<&'static str> = vec![
+        "режим работы", "активируй работу", "запусти работу", "рабочий режим", "work mode",
+        "монарх работа", "монарх, работа", "монарх работай", "монарх, работай",
+        "monarch work", "activate work mode",
+        "работа", "work" // Robust catch-all
+    ];
 }
 
 pub struct IntentParser;
 
 impl IntentParser {
+    pub fn levenshtein_distance(s1: &str, s2: &str) -> usize {
+        let v1: Vec<char> = s1.chars().collect();
+        let v2: Vec<char> = s2.chars().collect();
+        let n1 = v1.len();
+        let n2 = v2.len();
+
+        let mut matrix = vec![vec![0; n2 + 1]; n1 + 1];
+
+        for i in 0..=n1 { matrix[i][0] = i; }
+        for j in 0..=n2 { matrix[0][j] = j; }
+
+        for i in 1..=n1 {
+            for j in 1..=n2 {
+                let cost = if v1[i - 1] == v2[j - 1] { 0 } else { 1 };
+                matrix[i][j] = std::cmp::min(
+                    matrix[i - 1][j] + 1,
+                    std::cmp::min(matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost),
+                );
+            }
+        }
+        matrix[n1][n2]
+    }
+
+    fn fuzzy_match(input: &str, keywords: &[&str]) -> bool {
+        for &kw in keywords {
+            if input.contains(kw) { return true; }
+            let dist = Self::levenshtein_distance(input, kw);
+            if dist <= 2 && input.len() > 3 { return true; }
+        }
+        false
+    }
+
     pub fn parse(input: &str) -> Intent {
         let input_lower = input.to_lowercase();
         let input_lower = input_lower.trim();
@@ -164,6 +205,14 @@ impl IntentParser {
         }
         let input_str = input_str.trim().to_string();
         let input_lower = input_str.as_str();
+
+        // PRIORITY 1: Check for explicit agent commands FIRST (Fix for "Write to Telegram")
+        let auto_triggers = vec!["создай", "найди", "напиши", "удали", "покажи", "отправь", "send", "write", "create", "find", "show"];
+        for trigger in auto_triggers.iter() {
+            if input_lower.starts_with(trigger) {
+                return Intent::Agent(input_lower.to_string());
+            }
+        }
 
         // 1. Check for volume with number first (громкость 50)
         if let Some(level) = Self::extract_volume_level(&input_lower) {
@@ -209,6 +258,165 @@ impl IntentParser {
         // 5. Media controls
         if Self::matches_any(&input_lower, &PLAY_PAUSE_KEYWORDS) {
             return Intent::Media(MediaAction::PlayPause);
+        }
+
+        // 5. Media controls
+        if Self::matches_any(&input_lower, &PLAY_PAUSE_KEYWORDS) {
+            return Intent::Media(MediaAction::PlayPause);
+        }
+
+        // MOVED FAST PATH TO END TO PREVENT PREMATURE CAPTURE
+
+        // 6. Greetings / Simple Chat (Fast Path < 0.1s)
+        if Self::matches_any(&input_lower, &GREETING_KEYWORDS) {
+            return Intent::Chat("Привет! Чем могу помочь?".to_string());
+        }
+
+        if input_lower.contains("как дела") || input_lower.contains("how are you") {
+            return Intent::Chat("Всё отлично! Готов к работе. Чем могу помочь?".to_string());
+        }
+
+        if input_lower == "кто ты"
+            || input_lower == "кто за штурвалом"
+            || input_lower.contains("who are you")
+        {
+            return Intent::Chat(
+                "Я Monarch AI — ваш персональный автономный помощник v2.0.".to_string(),
+            );
+        }
+        if Self::matches_any(&input_lower, &NEXT_TRACK_KEYWORDS) {
+            return Intent::Media(MediaAction::Next);
+        }
+        if Self::matches_any(&input_lower, &PREV_TRACK_KEYWORDS) {
+            return Intent::Media(MediaAction::Previous);
+        }
+
+        // 6. Office commands
+        if Self::matches_any(&input_lower, &WORD_KEYWORDS) {
+            let name =
+                Self::extract_document_name(&input_lower).unwrap_or("Новый документ".to_string());
+            return Intent::Office(OfficeAction::CreateWord(name));
+        }
+        if Self::matches_any(&input_lower, &EXCEL_KEYWORDS) {
+            let name =
+                Self::extract_document_name(&input_lower).unwrap_or("Новая таблица".to_string());
+            return Intent::Office(OfficeAction::CreateExcel(name));
+        }
+        if Self::matches_any(&input_lower, &POWERPOINT_KEYWORDS) {
+            let name = Self::extract_document_name(&input_lower)
+                .unwrap_or("Новая презентация".to_string());
+            return Intent::Office(OfficeAction::CreatePowerPoint(name));
+        }
+
+        // 8. Web shortcuts
+        if input_lower.contains("ютуб") || input_lower.contains("youtube") {
+            return Intent::Web("youtube.com".to_string());
+        }
+        if input_lower.contains("гугл") || input_lower.contains("google") {
+            return Intent::Web("google.com".to_string());
+        }
+        if input_lower.contains("гитхаб") || input_lower.contains("github") {
+            return Intent::Web("github.com".to_string());
+        }
+
+        // 9. App opening (Specific Keywords)
+        if Self::matches_any(&input_lower, &APP_OPEN_KEYWORDS) {
+            let app_name = Self::extract_app_name(&input_lower);
+            // Ignore if app_name is empty or just "open"
+            if !app_name.is_empty() && app_name != "open" && app_name != "открой" {
+                 // Check against specific app list if needed, or allow general
+                 // But wait, if we return Intent::App, it goes to system command. 
+                 // If it's "Open Telegram", app_name="Telegram".
+                 // This is correct.
+                 return Intent::App(app_name);
+            }
+        }
+
+        // Fallback: Standalone app names
+        let standalone_apps = vec![
+            "хром",
+            "chrome",
+            "дискорд",
+            "discord",
+            "телеграм",
+            "telegram",
+            "телега",
+            "стим",
+            "steam",
+            "код",
+            "code",
+            "ворд",
+            "word",
+            "эксель",
+            "excel",
+            "блокнот",
+            "notepad",
+            "калькулятор",
+            "calc",
+            "спотифай",
+            "spotify",
+        ];
+        if standalone_apps.contains(&input_lower) {
+            return Intent::App(input_lower.to_string());
+        }
+
+        // 10. Music special case
+        if input_lower.contains("музык") || input_lower.contains("music") {
+            return Intent::Media(MediaAction::PlayPause);
+        }
+
+        // NOW CHECK FAST TRIGGERS / AGENT COMMANDS
+        
+        // 5.5 Professional Work Mode / Agent Trigger
+        let trigger_phrases = vec!["работа", "работай", "запуск", "активируй", "монарх работа", "монарх работай", "запусти работу", "активируй работу"];
+        
+        let mut found_trigger = false;
+        let mut matched_phrase = "";
+        for phrase in &trigger_phrases {
+            if input_lower.starts_with(phrase) {
+                found_trigger = true;
+                matched_phrase = phrase;
+                break;
+            }
+        }
+
+        if found_trigger {
+            if input_lower == matched_phrase {
+                 return Intent::ActivateWorkMode;
+            }
+
+            let prefix = format!("{} ", matched_phrase);
+            let command = if input_lower.starts_with(&prefix) {
+                input_lower.replacen(&prefix, "", 1)
+            } else {
+                input_lower.to_string()
+            };
+
+            return Intent::Agent(command);
+        }
+        
+        if Self::matches_any(&input_lower, &WORK_MODE_KEYWORDS) {
+            return Intent::ActivateWorkMode;
+        }
+
+        // FAST PATH: Check for exact prefix matches LAST
+        let fast_triggers = [
+            ("открой", Intent::Agent(input_lower.to_string())),
+            ("запусти", Intent::Agent(input_lower.to_string())),
+            ("open", Intent::Agent(input_lower.to_string())),
+            ("launch", Intent::Agent(input_lower.to_string())),
+        ];
+
+        for (prefix, intent) in fast_triggers {
+            if input_lower.starts_with(prefix) {
+                return intent;
+            }
+        }
+
+        // MOVED TO TOP
+
+        if Self::matches_any(&input_lower, &WORK_MODE_KEYWORDS) {
+            return Intent::ActivateWorkMode;
         }
 
         // 6. Greetings / Simple Chat (Fast Path < 0.1s)
@@ -376,75 +584,78 @@ impl IntentParser {
 /// Convert Intent to command/target tuple for execution
 pub fn intent_to_command(intent: &Intent) -> Option<(String, String)> {
     match intent {
-        Intent::Volume(VolumeAction::Up) => {
+        &Intent::Volume(VolumeAction::Up) => {
             Some(("system_control".to_string(), "volume_up".to_string()))
         }
-        Intent::Volume(VolumeAction::Down) => {
+        &Intent::Volume(VolumeAction::Down) => {
             Some(("system_control".to_string(), "volume_down".to_string()))
         }
-        Intent::Volume(VolumeAction::Mute) => {
+        &Intent::Volume(VolumeAction::Mute) => {
             Some(("system_control".to_string(), "mute".to_string()))
         }
-        Intent::Volume(VolumeAction::Set(level)) => {
+        &Intent::Volume(VolumeAction::Set(level)) => {
             Some(("system_control".to_string(), format!("volume_{}", level)))
         }
 
-        Intent::Brightness(level) => Some((
+        &Intent::Brightness(level) => Some((
             "system_control".to_string(),
             format!("brightness_{}", level),
         )),
 
-        Intent::System(SystemAction::Shutdown) => {
+        &Intent::System(SystemAction::Shutdown) => {
             Some(("system_control".to_string(), "shutdown".to_string()))
         }
-        Intent::System(SystemAction::Restart) => {
+        &Intent::System(SystemAction::Restart) => {
             Some(("system_control".to_string(), "restart".to_string()))
         }
-        Intent::System(SystemAction::Sleep) => {
+        &Intent::System(SystemAction::Sleep) => {
             Some(("system_control".to_string(), "sleep".to_string()))
         }
-        Intent::System(SystemAction::Lock) => {
+        &Intent::System(SystemAction::Lock) => {
             Some(("system_control".to_string(), "lock".to_string()))
         }
-        Intent::System(SystemAction::Time) => {
+        &Intent::System(SystemAction::Time) => {
             Some(("system_control".to_string(), "time".to_string()))
         }
-        Intent::System(SystemAction::Date) => {
+        &Intent::System(SystemAction::Date) => {
             Some(("system_control".to_string(), "date".to_string()))
         }
 
-        Intent::Media(MediaAction::PlayPause) => {
+        &Intent::Media(MediaAction::PlayPause) => {
             Some(("system_control".to_string(), "play_pause".to_string()))
         }
-        Intent::Media(MediaAction::Next) => {
+        &Intent::Media(MediaAction::Next) => {
             Some(("system_control".to_string(), "next".to_string()))
         }
-        Intent::Media(MediaAction::Previous) => {
+        &Intent::Media(MediaAction::Previous) => {
             Some(("system_control".to_string(), "previous".to_string()))
         }
 
-        Intent::App(name) => Some(("open_app".to_string(), name.clone())),
-        Intent::Web(url) => Some(("open_url".to_string(), format!("https://{}", url))),
+        &Intent::App(ref name) => Some(("open_app".to_string(), name.clone())),
+        &Intent::Web(ref url) => Some(("open_url".to_string(), format!("https://{}", url))),
 
-        Intent::Office(OfficeAction::CreateWord(name)) => {
+        &Intent::Office(OfficeAction::CreateWord(ref name)) => {
             Some(("office".to_string(), format!("word|{}", name)))
         }
-        Intent::Office(OfficeAction::CreateExcel(name)) => {
+        &Intent::Office(OfficeAction::CreateExcel(ref name)) => {
             Some(("office".to_string(), format!("excel|{}", name)))
         }
-        Intent::Office(OfficeAction::CreatePowerPoint(name)) => {
+        &Intent::Office(OfficeAction::CreatePowerPoint(ref name)) => {
             Some(("office".to_string(), format!("ppt|{}", name)))
         }
-        Intent::Office(OfficeAction::OpenTemplate(template)) => {
+        &Intent::Office(OfficeAction::OpenTemplate(ref template)) => {
             Some(("office".to_string(), format!("template|{}", template)))
         }
 
-        Intent::File(action, path) => {
+        &Intent::File(ref action, ref path) => {
             Some(("file_operation".to_string(), format!("{}|{}", action, path)))
         }
-        Intent::Search(query) => Some(("search".to_string(), query.clone())),
+        &Intent::Search(ref query) => Some(("search".to_string(), query.clone())),
 
-        Intent::Chat(_) => None,
-        Intent::Unknown => None,
+        &Intent::ActivateWorkMode => Some(("activate_work_mode".to_string(), "agent".to_string())),
+
+        &Intent::Agent(ref cmd) => Some(("agent_command".to_string(), cmd.clone())),
+        &Intent::Chat(_) => None,
+        &Intent::Unknown => None,
     }
 }

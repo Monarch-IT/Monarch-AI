@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 pub struct AiManager {
     pub db_path: String,
+    pub app_handle: tauri::AppHandle,
     command_cache: Mutex<HashMap<String, (String, String)>>, // command -> (action_type, action_data)
 }
 
@@ -18,6 +19,7 @@ impl AiManager {
 
         let mut manager = Self { 
             db_path, 
+            app_handle: app_handle.clone(),
             command_cache: Mutex::new(HashMap::new()),
         };
         

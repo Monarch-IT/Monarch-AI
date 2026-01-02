@@ -3,13 +3,15 @@ use serde::{Deserialize, Serialize};
 use reqwest::Client;
 use serde_json::json;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AiResponse {
-    pub r#type: String, // "action", "answer", "question", "agent_step"
-    pub command: Option<String>,
+    pub thought: Option<String>,
+    pub plan: Option<Vec<String>>,
+    pub response: String,
+    pub action: Option<String>,
     pub target: Option<String>,
-    pub response: Option<String>,
-    pub automation_id: Option<String>, // For agent_click/type
+    pub query: Option<String>,
+    pub show_agent: Option<bool>,
 }
 
 pub struct LocalAI {
@@ -19,47 +21,105 @@ pub struct LocalAI {
 }
 
 impl LocalAI {
+    fn get_system_prompt() -> String {
+        r#"
+You are Monarch AI v3.0, an Autonomous System Architect.
+Your goal is to execute complex user requests by breaking them down into steps.
+
+RESPONSE FORMAT (JSON ONLY):
+{
+  "thought": "Analysis of the current state and what needs to be done.",
+  "response": "Brief update to user.",
+  "plan": ["Step 1", "Step 2"],
+  "action": "action_name" | "done",
+  "target": "target_element" | "reasoning",
+  "show_agent": true
+}
+
+ACTIONS:
+- open_app (app_name)
+- get_dom (target_window_name_or_empty_for_all)  <-- CRITICAL: Use this to SEE the interface!
+- click (text_on_element)
+- type (text_to_type)
+- search (query)
+- wait (seconds)
+- done (task_completed)
+
+RULES:
+1. ALWAYS analyze the [CURRENT STATE/CONTEXT]. If you don't see the UI elements you need, use 'get_dom'.
+2. If the user asks for a simple thing, use "action": "open_app" directly with "show_agent": false.
+3. If the user asks for "Work Mode" or complex actions (like "Write message"), you MUST:
+   a. Open the app.
+   b. Use 'get_dom' to find the input field.
+   c. Use 'click'/'type' to interact.
+4. "target" for 'click' must match the 'name' or 'value' from the DOM tree exactly.
+
+EXAMPLE 1 (Search):
+User: "Search for Cats on YouTube"
+Step 1: {"thought": "Opening YouTube...", "action": "open_url", "target": "youtube.com"}
+Step 2: {"thought": "Looking for search bar...", "action": "get_dom", "target": "YouTube"}
+Step 3: {"thought": "Clicking search...", "action": "click", "target": "Search"}
+Step 4: {"thought": "Typing query...", "action": "type", "target": "Cats"}
+
+EXAMPLE 2 (Telegram - 100% RELIABILITY STRATEGY):
+User: "Напиши в телеграм Марсель Однокурсник сообщение: Привет"
+Step 1: {"thought": "Opening Telegram...", "action": "open_app", "target": "Telegram"}
+Step 2: {"thought": "Waiting load...", "action": "wait", "target": "1000"}
+Step 3: {"thought": "Focusing window.", "action": "system_control", "target": "focus_window|Telegram"}
+Step 4: {"thought": "SAFETY: Pressing Esc to clear any open chat/search.", "action": "press_key", "target": "Esc"}
+Step 5: {"thought": "SAFETY: Pressing Esc again to be sure.", "action": "press_key", "target": "Esc"}
+Step 6: {"thought": "Typing contact Name (Global Search).", "action": "type", "target": "Марсель Однокурсник"}
+Step 7: {"thought": "Wait for search results.", "action": "wait", "target": "1000"}
+Step 8: {"thought": "Select contact (Enter).", "action": "press_key", "target": "Enter"}
+Step 9: {"thought": "Wait for chat load.", "action": "wait", "target": "500"}
+Step 10: {"thought": "Typing message.", "action": "type", "target": "Привет"}
+Step 11: {"thought": "Sending (Enter).", "action": "press_key", "target": "Enter"}
+Step 12: {"thought": "Done.", "action": "done", "target": ""}
+
+"#.to_string()
+    }
+
     pub fn new(db_path: PathBuf) -> Self {
+        let client = Client::builder()
+            .timeout(std::time::Duration::from_secs(300))
+            .build()
+            .unwrap_or_else(|_| Client::new());
+
         Self { 
             db_path,
-            client: Client::new(),
-            model_name: String::new(), // Will be set in load_model
+            client,
+            model_name: String::new(), 
         }
     }
 
     pub async fn load_model(&mut self, _app_handle: &tauri::AppHandle) -> Result<(), String> {
         println!("⏳ Connecting to Local AI (Ollama)...");
-        // Test connection and get models
         let res = self.client.get("http://localhost:11434/api/tags").send().await;
         
         match res {
             Ok(resp) => {
                 if resp.status().is_success() {
-                    // Parse model list
                     let body = resp.text().await.unwrap_or_default();
                     let json: serde_json::Value = serde_json::from_str(&body)
                         .map_err(|_| "Failed to parse model list".to_string())?;
                     
                     if let Some(models) = json["models"].as_array() {
                         if models.is_empty() {
-                            return Err("Ollama is running but no models are installed. Run 'ollama pull llama3'".to_string());
+                            return Err("Ollama is running but no models are installed.".to_string());
                         }
 
-                        // Smart selection: Prefer llama3, then mistral, then others
                         let model_names: Vec<String> = models.iter()
                             .filter_map(|m| m["name"].as_str().map(|s| s.to_string()))
                             .collect();
 
-                        let selected = if let Some(m) = model_names.iter().find(|n| n.contains("llama3")) {
+                        let selected = if let Some(m) = model_names.iter().find(|n| n.contains("phi3") || n.contains("phi")) {
+                            m.clone()
+                        } else if let Some(m) = model_names.iter().find(|n| n.contains("llama3.2")) {
                             m.clone()
                         } else if let Some(m) = model_names.iter().find(|n| n.contains("mistral")) {
                             m.clone()
-                        } else if let Some(m) = model_names.iter().find(|n| n.contains("gemma")) {
-                            m.clone()
-                        } else if let Some(m) = model_names.iter().find(|n| n.contains("phi")) {
-                            m.clone()
                         } else {
-                            model_names[0].clone() // Fallback to first available
+                            model_names[0].clone() 
                         };
 
                         println!("✅ Local AI (Ollama) connected. Using model: {}", selected);
@@ -69,97 +129,71 @@ impl LocalAI {
                         Err("Invalid Ollama response format".to_string())
                     }
                 } else {
-                    println!("⚠️ Local AI reachable but returned status: {}", resp.status());
                     Err(format!("Ollama status error: {}", resp.status()))
                 }
             }
             Err(e) => {
-                println!("❌ Could not connect to Ollama at http://localhost:11434.");
+                println!("❌ Could not connect to Ollama.");
                 Err(format!("Connection error: {}. Ensure 'ollama serve' is running.", e))
             }
         }
     }
 
-    pub async fn ask(&self, user_input: &str, context: Option<&str>) -> Result<AiResponse, String> {
+    pub async fn ask(&mut self, app_handle: &tauri::AppHandle, user_input: &str, context: Option<&str>) -> Result<AiResponse, String> {
         if self.model_name.is_empty() {
-             return Err("AI Model not loaded. Check Ollama connection.".to_string());
+             self.load_model(app_handle).await?;
         }
 
-        let system_prompt = r#"You are Monarch AI, an advanced autonomous desktop assistant and AI AGENT.
-Your goal is to intelligently help the user by executing system commands or acting as an agent using the OS DOM system.
-You MUST output your response in STRICT JSON format.
-
-SCHEMA:
-{
-  "type": "action" | "answer" | "agent_step",
-  "command": "open_app" | "get_dom" | "agent_click" | "agent_type" | "open_url" | "system_control" | null,
-  "target": "string name or window title" | null,
-  "automation_id": "string id from DOM" | null,
-  "response": "Brief text to speak to the user"
-}
-
-AGENT RULES:
-1. When asked to do something complex (e.g. "Create a PyCharm project"), start by using "command": "get_dom" to see what's on screen.
-2. If the app is not open, use "command": "open_app" first.
-3. Once you have the DOM (which will be provided in Context), use "agent_click" or "agent_type" with the "automation_id" to interact.
-4. "agent_step" type indicates you are in the middle of a multi-step task.
-5. You can see the OS DOM tree in the 'Context' field if it was previously requested.
-
-GENERAL RULES:
-1. Decisive: Default to an action/agent_step if possible.
-2. Language: Default to Russian. Person: Professional, efficient.
-3. Strip "Monarch/Монарх" from the start.
-
-EXAMPLES:
-User: "Открой PyCharm и создай проект Калькулятор"
-AI: {"type": "agent_step", "command": "open_app", "target": "pycharm", "response": "Запускаю PyCharm для создания проекта."}
-
-User: "Что ты видишь в окне PyCharm?"
-AI: {"type": "action", "command": "get_dom", "target": "PyCharm", "response": "Анализирую структуру окна PyCharm."}
-"#;
-        
-        // Build Prompt
-        let full_prompt = format!("{}\nContext: {}\nUser: {}\nAI:", system_prompt, context.unwrap_or("None"), user_input);
+        let system_prompt = Self::get_system_prompt();
+        let context_str = context.unwrap_or("No additional context.");
+        let full_prompt = format!("{}\n[CURRENT STATE/CONTEXT]:\n{}\n\nUser: {}\nAI:", system_prompt, context_str, user_input);
 
         let request_body = json!({
             "model": self.model_name,
             "prompt": full_prompt,
-            "stream": false,
-            "format": "json" // Ollama supports strict JSON mode
+            "stream": false
         });
 
-        println!("📤 Sending request to Ollama ({})", self.model_name);
+        println!("📤 Sending request to Ollama ({})...", self.model_name);
 
+        // Optimization: Reuse the client initialized in 'new'
         let res = self.client.post("http://localhost:11434/api/generate")
             .json(&request_body)
             .send()
             .await
-            .map_err(|e| format!("Failed to send request: {}", e))?;
+            .map_err(|e| format!("Ollama request failed: {}", e))?;
 
         if !res.status().is_success() {
             return Err(format!("Ollama API returned error: {}", res.status()));
         }
 
         let body_text = res.text().await.map_err(|e| format!("Failed to read body: {}", e))?;
-        
-        // Parse Ollama Response (Line-by-line JSON if streaming, but we used stream:false)
-        // Ollama 'generate' response structure: { "response": "actual text", "done": true, ... }
         let ollama_json: serde_json::Value = serde_json::from_str(&body_text)
             .map_err(|e| format!("Failed to parse Ollama wrapper JSON: {}", e))?;
 
         let actual_response_text = ollama_json["response"].as_str()
             .ok_or("No 'response' field in Ollama output")?;
 
-        // Now parse the INNER JSON (our schema)
         let ai_response = match serde_json::from_str::<AiResponse>(actual_response_text) {
             Ok(parsed) => parsed,
             Err(_) => {
-                // Fallback if not JSON
+                use regex::Regex;
+                let re = Regex::new(r"\{[\s\S]*\}").unwrap();
+                if let Some(caps) = re.captures(actual_response_text) {
+                    if let Ok(parsed) = serde_json::from_str::<AiResponse>(&caps[0]) {
+                        println!("⚠️ Recovered JSON from chatter via Regex.");
+                        return Ok(parsed);
+                    }
+                }
+                
                 AiResponse {
-                    r#type: "answer".to_string(),
-                    command: None,
-                    target: None, // explicit None
-                    response: Some(actual_response_text.to_string()),
+                    thought: None,
+                    plan: None,
+                    response: actual_response_text.to_string(),
+                    action: None,
+                    target: None,
+                    query: None,
+                    show_agent: Some(false),
                 }
             }
         };

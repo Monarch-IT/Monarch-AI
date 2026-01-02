@@ -23,7 +23,12 @@
                 "type": "embedBootstrapper"
             }
         },
-        "icon": [],
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/icon.ico",
+            "icons/icon.png"
+        ],
         "resources": [
             "resources/models/*"
         ]
@@ -31,6 +36,7 @@
     "app": {
         "windows": [
             {
+                "label": "main",
                 "title": "Monarch AI",
                 "width": 1200,
                 "height": 800,
@@ -43,6 +49,23 @@
                 "transparent": false,
                 "alwaysOnTop": false,
                 "center": true
+            },
+            {
+                "label": "agent",
+                "title": "Monarch AI Agent (Work Mode)",
+                "width": 1000,
+                "height": 700,
+                "minWidth": 800,
+                "minHeight": 600,
+                "resizable": true,
+                "maximized": false,
+                "fullscreen": false,
+                "decorations": true,
+                "transparent": true,
+                "alwaysOnTop": true,
+                "center": true,
+                "visible": false,
+                "url": "index.html?window=agent"
             }
         ],
         "security": {
