@@ -8,7 +8,6 @@ import { ChatMode } from './ChatMode';
 import { HandTracker } from './HandTracker';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { HolographicHead } from './persona/HolographicHead';
 import { KnowledgeManager } from './KnowledgeManager';
 
 
@@ -20,7 +19,6 @@ export function HomePage() {
     const [transcript, setTranscript] = useState('');
     const [sessionActive, setSessionActive] = useState(false);
     const [isTtsSpeaking, setIsTtsSpeaking] = useState(false);
-    const [form, setForm] = useState<'cosmic' | 'human'>('cosmic');
 
     const sessionTimerRef = useRef<number | null>(null);
     const recognition = useRef<any>(null);
@@ -35,18 +33,6 @@ export function HomePage() {
     const isListeningRef = useRef(isListening);
     useEffect(() => { isListeningRef.current = isListening; }, [isListening]);
 
-    // Listen for backend transformation events
-    useEffect(() => {
-        const unlisten = listen<string>('set_persona_form', (event) => {
-            console.log("Transformation Event:", event.payload);
-            if (event.payload === 'human' || event.payload === 'cosmic') {
-                setForm(event.payload as 'human' | 'cosmic');
-            }
-        });
-        return () => {
-            unlisten.then(f => f());
-        };
-    }, []);
 
     // Initialize Web Speech API
     useEffect(() => {
@@ -256,15 +242,10 @@ export function HomePage() {
                         <pointLight position={[10, 10, 10]} intensity={1} color="#a78bfa" />
 
                         <CrownParticles
-                            count={form === 'cosmic' ? 2000 : 500} // Reduce crown particles in human form
+                            count={2000}
                             radius={4}
                             handPos={handPos}
                             isExpanded={isExpanded}
-                        />
-
-                        <HolographicHead
-                            isActive={form === 'human'}
-                            isSpeaking={isTtsSpeaking}
                         />
 
                         <MicButton3D

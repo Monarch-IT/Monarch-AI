@@ -20,6 +20,7 @@ mod db_util;
 mod oracle;
 mod process_dom; // New module
 
+
 use crate::vision_engine::VisionEngine;
 use tauri::{Manager, WebviewWindow, Emitter};
 use std::process::Command;
@@ -605,6 +606,11 @@ async fn get_process_dom() -> Result<process_dom::SystemSnapshot, String> {
 }
 
 #[tauri::command]
+async fn restart_as_admin_command() -> Result<(), String> {
+    system_commands::restart_as_admin().map(|_| ())
+}
+
+#[tauri::command]
 async fn ask_neural_cortex(endpoint: String, data: String) -> Result<String, String> {
     let bridge = neural_bridge::NeuralBridge::new();
     match endpoint.as_str() {
@@ -651,7 +657,9 @@ fn main() {
             let monarch_db_clone = monarch_db.clone();
             let (ai_manager, local_ai) = tauri::async_runtime::block_on(async move {
                 let ai_manager = AiManager::new(&app_handle_clone, monarch_db_clone).await;
-                let app_data_dir = app_handle_clone.path().app_data_dir().unwrap();
+                let app_data_dir = app_handle_clone.path().app_data_dir().unwrap_or_else(|_| {
+                    std::env::current_dir().unwrap_or_default()
+                });
                 let db_path = app_data_dir.join("monarch_v2.redb");
                 let local_ai = local_ai::LocalAI::new(db_path);
                 (ai_manager, local_ai)
@@ -724,7 +732,7 @@ fn main() {
             create_file_command, delete_file_command, open_file_command,
             set_volume_command, mute_volume_command, switch_desktop_command,
             scan_apps_command, launch_app_command, open_website_command,
-            get_os_dom, agent_click, agent_type, activate_work_mode, ask_neural_cortex,
+            get_os_dom, get_process_dom, restart_as_admin_command, agent_click, agent_type, activate_work_mode, ask_neural_cortex,
             oracle::save_knowledge, oracle::atlas_query_knowledge_final, oracle::delete_knowledge, oracle::update_knowledge, update_persona
         ])
         .run(tauri::generate_context!())
