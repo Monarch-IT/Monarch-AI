@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
-import { MessageSquare, Camera, CameraOff } from 'lucide-react';
+import { MessageSquare, Camera, CameraOff, Brain, ArrowLeft } from 'lucide-react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment } from '@react-three/drei';
 import { CrownParticles } from './Three/CrownParticles';
@@ -8,15 +8,19 @@ import { ChatMode } from './ChatMode';
 import { HandTracker } from './HandTracker';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { HolographicHead } from './persona/HolographicHead';
+import { KnowledgeManager } from './KnowledgeManager';
+
 
 export function HomePage() {
-    const [mode, setMode] = useState<'voice' | 'chat'>('voice');
+    const [mode, setMode] = useState<'voice' | 'chat' | 'oracle'>('voice');
     const [isListening, setIsListening] = useState(false);
     const [cameraVisible, setCameraVisible] = useState(true);
     const [isAwake, setIsAwake] = useState(false);
     const [transcript, setTranscript] = useState('');
     const [sessionActive, setSessionActive] = useState(false);
     const [isTtsSpeaking, setIsTtsSpeaking] = useState(false);
+    const [form, setForm] = useState<'cosmic' | 'human'>('cosmic');
 
     const sessionTimerRef = useRef<number | null>(null);
     const recognition = useRef<any>(null);
@@ -30,6 +34,19 @@ export function HomePage() {
 
     const isListeningRef = useRef(isListening);
     useEffect(() => { isListeningRef.current = isListening; }, [isListening]);
+
+    // Listen for backend transformation events
+    useEffect(() => {
+        const unlisten = listen<string>('set_persona_form', (event) => {
+            console.log("Transformation Event:", event.payload);
+            if (event.payload === 'human' || event.payload === 'cosmic') {
+                setForm(event.payload as 'human' | 'cosmic');
+            }
+        });
+        return () => {
+            unlisten.then(f => f());
+        };
+    }, []);
 
     // Initialize Web Speech API
     useEffect(() => {
@@ -150,6 +167,20 @@ export function HomePage() {
         setTranscript('');
     };
 
+    // Auto-morph if transcript includes "human form"
+    useEffect(() => {
+        const text = transcript.toLowerCase();
+        if (text.includes('человеческую форму') || text.includes('human form') || text.includes('прими человеческую форму')) {
+            setForm('human');
+            setTimeout(() => {
+                invoke('system_speak', { text: 'Трансформация завершена. Монарх в человеческом обличии к вашим услугам.', voice: null });
+            }, 1000);
+        }
+        if (text.includes('космическую форму') || text.includes('cosmic form') || text.includes('вернись в обычную форму')) {
+            setForm('cosmic');
+        }
+    }, [transcript]);
+
     const handleGesture = (gesture: string) => {
         if (gesture === 'OPEN_PALM') {
             // V2 Logic: Open Palm -> Only Start Mic (Listening), DO NOT Wake AI Logic
@@ -181,17 +212,38 @@ export function HomePage() {
         }
     };
 
-    if (mode === 'chat') {
+    if (mode === 'chat' || mode === 'oracle') {
         return (
-            <>
-                <ChatMode onBack={() => setMode('voice')} />
-                <button
-                    onClick={() => setMode('voice')}
-                    className="fixed top-6 right-6 z-50 p-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-sm transition-all text-white hover:scale-105 active:scale-95"
-                >
-                    <MessageSquare className="w-5 h-5" />
-                </button>
-            </>
+            <div className="fixed inset-0 z-50 flex flex-col">
+                <div className="absolute top-6 right-6 z-[60] flex gap-3">
+                    <button
+                        onClick={() => setMode('voice')}
+                        className="p-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur-md transition-all text-white shadow-xl"
+                        title="Back to Cosmic Interface"
+                    >
+                        <ArrowLeft className="w-5 h-5" />
+                    </button>
+                    {mode === 'chat' && (
+                        <button
+                            onClick={() => setMode('oracle')}
+                            className="p-3 rounded-full bg-purple-600 hover:bg-purple-500 border border-purple-500/50 backdrop-blur-md transition-all text-white shadow-xl shadow-purple-900/20"
+                            title="Memory (Oracle)"
+                        >
+                            <Brain className="w-5 h-5" />
+                        </button>
+                    )}
+                    {mode === 'oracle' && (
+                        <button
+                            onClick={() => setMode('chat')}
+                            className="p-3 rounded-full bg-blue-600 hover:bg-blue-500 border border-blue-500/50 backdrop-blur-md transition-all text-white shadow-xl shadow-blue-900/20"
+                            title="Back to Chat"
+                        >
+                            <MessageSquare className="w-5 h-5" />
+                        </button>
+                    )}
+                </div>
+                {mode === 'chat' ? <ChatMode onBack={() => setMode('voice')} /> : <KnowledgeManager />}
+            </div>
         );
     }
 
@@ -204,10 +256,15 @@ export function HomePage() {
                         <pointLight position={[10, 10, 10]} intensity={1} color="#a78bfa" />
 
                         <CrownParticles
-                            count={2000}
+                            count={form === 'cosmic' ? 2000 : 500} // Reduce crown particles in human form
                             radius={4}
                             handPos={handPos}
                             isExpanded={isExpanded}
+                        />
+
+                        <HolographicHead
+                            isActive={form === 'human'}
+                            isSpeaking={isTtsSpeaking}
                         />
 
                         <MicButton3D
@@ -293,6 +350,14 @@ export function HomePage() {
                         >
                             <MessageSquare className="w-4 h-4" />
                             Open Chat
+                        </button>
+
+                        <button
+                            onClick={() => setMode('oracle')}
+                            className="px-6 py-2 rounded-full bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 backdrop-blur-sm transition-all text-purple-200 hover:text-white hover:scale-105 active:scale-95 flex items-center gap-2 text-sm shadow-[0_0_15px_rgba(168,85,247,0.2)]"
+                        >
+                            <Brain className="w-4 h-4" />
+                            Memory (Oracle)
                         </button>
                     </div>
                 </div>

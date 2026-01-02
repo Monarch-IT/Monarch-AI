@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Trash2, Volume2, ArrowLeft } from 'lucide-react';
+import { Send, Trash2, Volume2, ArrowLeft, Brain, MessageCircle } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
+
 
 interface Message {
     role: 'user' | 'assistant';
@@ -51,7 +52,7 @@ export function ChatMode({ onBack }: ChatModeProps) {
             console.error('AI Error:', error);
             const errorMessage: Message = {
                 role: 'assistant',
-                content: `Ошибка: ${error}. Убедитесь, что Ollama запущен и модель Mistral загружена.`
+                content: `Ошибка: ${error}. Убедитесь, что Ollama запущен.`
             };
             setMessages(prev => [...prev, errorMessage]);
         } finally {
@@ -66,10 +67,11 @@ export function ChatMode({ onBack }: ChatModeProps) {
         }
     };
 
+
     return (
         <div className="fixed inset-0 bg-black flex flex-col z-50 animate-in slide-in-from-right duration-300">
             {/* Header */}
-            <div className="border-b border-white/10 backdrop-blur-xl bg-black/80 p-4">
+            <div className="border-b border-white/10 backdrop-blur-xl bg-black/80 p-4 shrink-0">
                 <div className="max-w-4xl mx-auto flex items-center justify-between">
                     <div className="flex items-center gap-4">
                         <button
@@ -144,7 +146,7 @@ export function ChatMode({ onBack }: ChatModeProps) {
             </div>
 
             {/* Input Area */}
-            <div className="border-t border-white/10 backdrop-blur-xl bg-black/80 p-4 pb-6">
+            <div className="border-t border-white/10 backdrop-blur-xl bg-black/80 p-4 pb-6 shrink-0">
                 <div className="max-w-4xl mx-auto flex gap-3">
                     <input
                         value={input}

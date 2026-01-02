@@ -92,16 +92,26 @@ impl AgentCore {
                     let goal = self.current_goal.lock().await.clone();
                     // 2. KNOWLEDGE RETRIEVAL (Level 6 Context)
                     let knowledge_context = {
-                        // For now, simple query based on goal keywords
-                        // In future, this will use the Python Semantic Search
-                        let goal_lower = goal.to_lowercase();
                         let mut ctx = String::from("RELEVANT KNOWLEDGE:\n");
                         
-                        // We could call a function here to query DB, but for simplicity
-                        // we'll assume the AI relies on its trained knowledge + recent context
-                        // UNTIL we wire up the full Semantic Search.
-                        ctx.push_str("- User prefers Telegram for messaging Marsel.\n");
-                        ctx.push_str("- Marsel's full name is 'Марсель Однокурсник'.\n");
+                        // Query knowledge_base for keywords related to the goal
+                        let goal_lower = goal.to_lowercase();
+                        // For simplicity, we search for broad matches. In future, use Vector Search.
+                        let mut found_any = false;
+                        
+                        // We use the same DB as main app
+                        if let Ok(results) = crate::oracle::internal_query_knowledge(&goal_lower, app).await {
+                             for entry in results {
+                                 if let Some(content) = entry.get("content").and_then(|v| v.as_str()) {
+                                     ctx.push_str(&format!("- {}\n", content));
+                                     found_any = true;
+                                 }
+                             }
+                        }
+
+                        if !found_any {
+                            ctx.push_str("- No specific personal knowledge found for this request.\n");
+                        }
                         ctx
                     };
 

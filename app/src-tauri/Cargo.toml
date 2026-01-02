@@ -8,30 +8,32 @@ repository = ""
 edition = "2021"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.0.0", features = [] }
 
 [dependencies]
 tauri = { version = "2.0.0", features = [] }
 tauri-plugin-shell = "2.0.0"
-uiautomation = "0.1"
-windows = { version = "0.58", features = ["Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+# uiautomation removed for stability
+# windows removed for stability
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1.12.2"
 lazy_static = "1.5.0"
-reqwest = { version = "0.11", features = ["json", "multipart", "native-tls"] }
-rusqlite = { version = "0.31", features = ["bundled"] }
+reqwest = { version = "0.11", default-features = false, features = ["json", "multipart", "native-tls"] }
+redb = "2.1.0"
 tokio = { version = "1", features = ["full"] }
 anyhow = "1.0"
 chrono = "0.4"
 rand = "0.8"
-mongodb = { version = "2.8.0", features = ["tokio-runtime"] }
 futures = "0.3"
 urlencoding = "2.1.3"
 md5 = "0.7"
-enigo = "0.3.0"
+# enigo removed for stability
 
 
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+
+[patch.crates-io]
+vswhom-sys = { path = "../../mock-vswhom-sys" }

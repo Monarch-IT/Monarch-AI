@@ -194,10 +194,42 @@ pub fn play_music() -> Result<String, String> {
     open_website("https://music.yandex.ru/home")
 }
 
-// Улучшенный запуск приложений с использованием Get-StartApps
+pub fn restart_as_admin() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe_str = exe_path.to_str().ok_or("Invalid path")?;
+        
+        let script = format!("Start-Process -FilePath '{}' -Verb RunAs", exe_str);
+        StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to restart as admin: {}", e))?;
+            
+        // Exit current instance
+        std::process::exit(0);
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Not supported".to_string())
+}
+
+// Улучшенный запуск приложений с использованием Get-StartApps и прямых путей
 pub fn launch_app(app_name: &str) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
+        // 0. SPECIAL CASE: Telegram (often has path issues)
+        if app_name.to_lowercase().contains("telegram") {
+            let appdata = std::env::var("APPDATA").unwrap_or_default();
+            let tg_path = format!("{}\\Telegram Desktop\\Telegram.exe", appdata);
+            if std::path::Path::new(&tg_path).exists() {
+                StdCommand::new(&tg_path)
+                    .spawn()
+                    .map_err(|e| format!("Failed to launch Telegram: {}", e))?;
+                return Ok("Telegram launched from direct path".to_string());
+            }
+        }
+
         // 1. Попробуем найти через Get-StartApps (самый надежный способ для Windows 10/11)
         let script = format!(
             "$app = Get-StartApps | Where-Object {{ $_.Name -like '*{}*' }} | Select-Object -First 1; if ($app) {{ Start-Process $app.AppID }}",
@@ -210,9 +242,8 @@ pub fn launch_app(app_name: &str) -> Result<String, String> {
             .output();
 
         if let Ok(_) = output {
-            // PowerShell не всегда возвращает ошибку, если не нашел.
-            // Но это лучший способ запустить UWP приложения.
-            // Если это не сработало, попробуем старый метод с ярлыками.
+             // Success is hard to verify from Get-StartApps output in this brief format, 
+             // but if it worked, great. If not, fallthrough.
         }
 
         // 2. Поиск ярлыка в меню пуск (резервный метод)
@@ -233,6 +264,8 @@ pub fn launch_app(app_name: &str) -> Result<String, String> {
         }
 
         if let Some(path) = best_match {
+            // Verify path exists logic would be good here, but shortcut parsing is complex in Rust without crates.
+            // We rely on 'start' command handling it.
             StdCommand::new("cmd")
                 .args(&["/C", "start", "", &path])
                 .creation_flags(0x08000000)
@@ -241,7 +274,7 @@ pub fn launch_app(app_name: &str) -> Result<String, String> {
             return Ok(format!("Запускаю: {}", app_name));
         }
 
-        // 3. Прямой запуск
+        // 3. Прямой запуск (если это .exe или в PATH)
         let direct_launch = StdCommand::new("cmd")
             .args(&["/C", "start", "", app_name])
             .creation_flags(0x08000000)

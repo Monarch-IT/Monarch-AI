@@ -11,7 +11,7 @@ export default defineConfig({
   // Tauri expects a fixed port, failOnPortConflict: false
   server: {
     port: 5173,
-    strictPort: false,
+    strictPort: true,
   },
 
   // Build optimizations for production

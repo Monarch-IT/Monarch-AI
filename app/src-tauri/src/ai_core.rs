@@ -1,51 +1,47 @@
-use rusqlite::Connection;
+use crate::db_util::{MonarchDB, LEARNED_TABLE};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, Arc};
+use redb::{Database, ReadableTable};
 
 pub struct AiManager {
-    pub db_path: String,
+    db: Arc<Database>,
     pub app_handle: tauri::AppHandle,
-    command_cache: Mutex<HashMap<String, (String, String)>>, // command -> (action_type, action_data)
+    command_cache: Mutex<HashMap<String, (String, String)>>,
 }
 
 impl AiManager {
-    pub async fn new(app_handle: &tauri::AppHandle) -> Self {
-        use tauri::Manager;
-        let app_dir = app_handle.path().app_data_dir().unwrap();
-        let db_path = app_dir.join("monarch.db").to_str().unwrap().to_string();
-        
-        // MongoDB Removed for Offline Mode
-        println!("✅ Offline Mode: Using local SQLite database only");
-
+    pub async fn new(app_handle: &tauri::AppHandle, monarch_db: Arc<MonarchDB>) -> Self {
         let mut manager = Self { 
-            db_path, 
+            db: monarch_db.db(), 
             app_handle: app_handle.clone(),
             command_cache: Mutex::new(HashMap::new()),
         };
         
-        // Load learned commands into cache for fast access
         manager.load_cache();
-        
         manager
     }
     
     fn load_cache(&mut self) {
-        if let Ok(conn) = Connection::open(&self.db_path) {
-            if let Ok(mut stmt) = conn.prepare("SELECT trigger_phrase, action_type, action_data FROM learned_commands") {
-                if let Ok(rows) = stmt.query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?
-                    ))
-                }) {
-                    let mut cache = self.command_cache.lock().unwrap();
-                    for row in rows.flatten() {
-                        cache.insert(row.0, (row.1, row.2));
-                    }
-                    println!("✅ Loaded {} commands into cache", cache.len());
-                }
+        let read_txn = match self.db.begin_read() {
+            Ok(txn) => txn,
+            Err(_) => return,
+        };
+        
+        let table = match read_txn.open_table(LEARNED_TABLE) {
+            Ok(t) => t,
+            Err(_) => return,
+        };
+
+        let mut cache = self.command_cache.lock().unwrap();
+        for item in table.iter().unwrap().filter_map(Result::ok) {
+            let trigger = item.0.value().to_string();
+            let json_str = item.1.value();
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str) {
+                let action_type = val.get("type").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                let action_data = val.get("data").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                cache.insert(trigger, (action_type, action_data));
             }
         }
+        println!("✅ Loaded {} commands into cache", cache.len());
     }
 }

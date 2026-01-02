@@ -52,6 +52,7 @@ pub enum Intent {
     Chat(String),
     ActivateWorkMode,
     Agent(String), // New: Agent command intent
+    Transform(String), // New: Transform command (human/cosmic)
     Unknown,
 }
 
@@ -143,6 +144,14 @@ lazy_static! {
         "monarch work", "activate work mode",
         "работа", "work" // Robust catch-all
     ];
+
+    static ref HUMAN_FORM_KEYWORDS: Vec<&'static str> = vec![
+        "стань человеком", "превратись в человека", "человеческий облик", "human form", "become human", "face on", "face"
+    ];
+
+    static ref COSMIC_FORM_KEYWORDS: Vec<&'static str> = vec![
+        "вернись в космос", "космическая форма", "стань шаром", "cosmic form", "become cosmic", "face off", "sphere"
+    ];
 }
 
 pub struct IntentParser;
@@ -174,8 +183,14 @@ impl IntentParser {
     fn fuzzy_match(input: &str, keywords: &[&str]) -> bool {
         for &kw in keywords {
             if input.contains(kw) { return true; }
+            // Optimization: Skip extraction if length difference is too large (O(1) checks)
+            let len_diff = (input.len() as isize - kw.len() as isize).abs();
+            if len_diff > 3 { continue; } 
+
             let dist = Self::levenshtein_distance(input, kw);
-            if dist <= 2 && input.len() > 3 { return true; }
+            // More lenient threshold: 2 chars or 25% of length
+            let threshold = std::cmp::max(2, kw.len() / 4);
+            if dist <= threshold && input.len() > 3 { return true; }
         }
         false
     }
@@ -397,6 +412,14 @@ impl IntentParser {
         
         if Self::matches_any(&input_lower, &WORK_MODE_KEYWORDS) {
             return Intent::ActivateWorkMode;
+        }
+
+        // 5.6 Transformation Commands
+        if Self::matches_any(&input_lower, &HUMAN_FORM_KEYWORDS) {
+            return Intent::Transform("human".to_string());
+        }
+        if Self::matches_any(&input_lower, &COSMIC_FORM_KEYWORDS) {
+            return Intent::Transform("cosmic".to_string());
         }
 
         // FAST PATH: Check for exact prefix matches LAST
@@ -653,6 +676,7 @@ pub fn intent_to_command(intent: &Intent) -> Option<(String, String)> {
         &Intent::Search(ref query) => Some(("search".to_string(), query.clone())),
 
         &Intent::ActivateWorkMode => Some(("activate_work_mode".to_string(), "agent".to_string())),
+        &Intent::Transform(ref form) => Some(("transform".to_string(), form.clone())),
 
         &Intent::Agent(ref cmd) => Some(("agent_command".to_string(), cmd.clone())),
         &Intent::Chat(_) => None,

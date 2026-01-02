@@ -1,0 +1,134 @@
+﻿
+> app-temp@0.0.0 tauri
+> tauri dev
+
+npm.cmd :      Running BeforeDevCommand (`npm run dev`)
+строка:1 знак:1
++ npm.cmd run tauri dev > dev_out.txt 2>&1
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (     Running Be...(`npm run dev`):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+> app-temp@0.0.0 dev
+> vite
+
+
+  [32m[1mVITE[22m v7.2.4[39m  [2mready in [0m[1m861[22m[2m[0m ms[22m
+
+  [32mтЮЬ[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5173[22m/[39m
+[2m  [32mтЮЬ[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+        Info Watching D:\Projects\Monarch-AI\app\src-tauri for changes...
+[1m[92m   Compiling[0m vswhom-sys v0.1.3
+[1m[92m   Compiling[0m windows-core v0.58.0
+[1m[92m   Compiling[0m redb v2.6.3
+[1m[92m   Compiling[0m monarch-ai v1.0.0 (D:\Projects\Monarch-AI\app\src-tauri)
+[1m[92m   Compiling[0m uiautomation v0.1.12
+[1m[92m   Compiling[0m futures v0.3.31
+[1m[92m   Compiling[0m rand v0.8.5
+[1m[92m   Compiling[0m reqwest v0.11.27
+[1m[96m    Building[0m [======================>  ] 438/461: futur...
+[1m[96m    Building[0m [======================>  ] 439/461: futur...
+                                                            
+[0m[1m[38;5;9merror[E0433][0m[0m[1m[38;5;15m: failed to resolve: use of unresolved module or unlinked crate `tau
+ri_build`[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0mbuild.rs:2:5[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m2[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    tauri_build::build()[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;9m^^^^^^^^^^^[0m[0m [0m[0m[1m[38;5;9muse of unresolv
+ed module or unlinked crate `tauri_build`[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m  [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mhelp[0m[0m: if you wanted to use a crate named `tauri_build`, use
+ `cargo add tauri_build` to add it to your `Cargo.toml`[0m
+
+[1m[96m    Building[0m [======================>  ] 439/461: futur...
+                                                            
+[0m[1m[38;5;15mFor more information about this error, try `rustc --explain E0433`.[0m
+[1m[96m    Building[0m [======================>  ] 439/461: futur...
+                                                            
+[1m[91merror[0m: could not compile `monarch-ai` (build script) due to 1 previous error
+[1m[93mwarning[0m: build failed, waiting for other jobs to finish...
+[1m[96m    Building[0m [======================>  ] 440/461: futur...
+[1m[96m    Building[0m [======================>  ] 441/461: reqwe...
+                                                            
+[1m[91merror[0m: failed to run custom build command for `vswhom-sys v0.1.3`
+
+Caused by:
+  process didn't exit successfully: `D:\Projects\Monarch-AI\app\src-tauri\target\debug\build\vswhom-sys-88cf079782582ea
+b\build-script-build` (exit code: 1)
+  --- stdout
+  cargo:rerun-if-changed=build.rs
+  cargo:rerun-if-changed=ext/vswhom.cpp
+  OPT_LEVEL = Some(0)
+  OUT_DIR = Some(D:\Projects\Monarch-AI\app\src-tauri\target\debug\build\vswhom-sys-f5d53b1af50d4aaa\out)
+  TARGET = Some(x86_64-pc-windows-msvc)
+  CARGO_ENCODED_RUSTFLAGS = Some()
+  cargo:rerun-if-env-changed=VCINSTALLDIR
+  VCINSTALLDIR = None
+  cargo:rerun-if-env-changed=VSTEL_MSBuildProjectFullPath
+  VSTEL_MSBuildProjectFullPath = None
+  cargo:rerun-if-env-changed=VCToolsVersion
+  VCToolsVersion = None
+  cargo:rerun-if-env-changed=VSCMD_ARG_VCVARS_SPECTRE
+  VSCMD_ARG_VCVARS_SPECTRE = None
+  cargo:rerun-if-env-changed=WindowsSdkDir
+  WindowsSdkDir = None
+  cargo:rerun-if-env-changed=WindowsSDKVersion
+  WindowsSDKVersion = None
+  cargo:rerun-if-env-changed=LIB
+  LIB = None
+  PATH = Some(D:\Projects\Monarch-AI\app\src-tauri\target\debug\deps;D:\Projects\Monarch-AI\app\src-tauri\target\debug;
+D:\Tools\rustup\toolchains\stable-x86_64-pc-windows-msvc\lib\rustlib\x86_64-pc-windows-msvc\lib;D:\Projects\Monarch-AI\
+app\node_modules\.bin;D:\Projects\Monarch-AI\node_modules\.bin;D:\Projects\node_modules\.bin;D:\node_modules\.bin;C:\Us
+ers\Mukhammadamin\AppData\Roaming\npm\node_modules\npm\node_modules\@npmcli\run-script\lib\node-gyp-bin;C:\Program File
+s\Eclipse Adoptium\jdk-17.0.1.12-hotspot\bin;D:\PyMonarch\Scripts\;D:\PyMonarch\;C:\Program Files (x86)\Common Files\Or
+acle\Java\javapath;C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;
+C:\WINDOWS\System32\OpenSSH\;C:\Program Files\Microsoft SQL Server\150\Tools\Binn\;C:\Program Files\Microsoft SQL Serve
+r\Client SDK\ODBC\170\Tools\Binn\;C:\Program Files\nodejs\;C:\Program Files\Git\cmd;C:\Program Files\dotnet\;C:\Program
+ Files (x86)\Windows Kits\10\Windows Performance Toolkit\;D:\cursor\resources\app\bin;C:\Program Files\GitHub CLI\;D:\T
+ools\cargo\bin;C:\Users\Mukhammadamin\.cargo\bin;C:\Users\Mukhammadamin\AppData\Local\Microsoft\WindowsApps;C:\Users\Mu
+khammadamin\.dotnet\tools;D:\PyCharm\PyCharm 2025.2.3\bin;C:\Users\Mukhammadamin\AppData\Roaming\npm;C:\Users\Mukhammad
+amin\.dotnet\tools;C:\Users\Mukhammadamin\AppData\Local\Programs\Ollama;C:\Users\Mukhammadamin\AppData\Local\GitHubDesk
+top\bin;D:\Custom\Antigravity\bin;D:\Tools\rustup\toolchains\stable-x86_64-pc-windows-msvc\bin)
+  cargo:rerun-if-env-changed=INCLUDE
+  INCLUDE = None
+  HOST = Some(x86_64-pc-windows-msvc)
+  cargo:rerun-if-env-changed=CXX_x86_64-pc-windows-msvc
+  CXX_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CXX_x86_64_pc_windows_msvc
+  CXX_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=HOST_CXX
+  HOST_CXX = None
+  cargo:rerun-if-env-changed=CXX
+  CXX = None
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CARGO_CFG_TARGET_FEATURE = Some(cmpxchg16b,fxsr,sse,sse2,sse3)
+  DEBUG = Some(false)
+  cargo:rerun-if-env-changed=CXXFLAGS
+  CXXFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CXXFLAGS
+  HOST_CXXFLAGS = None
+  cargo:rerun-if-env-changed=CXXFLAGS_x86_64_pc_windows_msvc
+  CXXFLAGS_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=CXXFLAGS_x86_64-pc-windows-msvc
+  CXXFLAGS_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  vswhom.cpp
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit code: 1): "D:\\ProgrammingC++\\2022\\
+Community\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\cl.exe" "-nologo" "-MD" "-Brepro" "-W4" "/Zm2000" "-FoD:\\P
+rojects\\Monarch-AI\\app\\src-tauri\\target\\debug\\build\\vswhom-sys-f5d53b1af50d4aaa\\out\\71b29add3157f200-vswhom.o"
+ "-c" "ext/vswhom.cpp"
+
+
+[1m[96m    Building[0m [======================>  ] 442/461: reqwe...
+[1m[96m    Building[0m [=======================> ] 443/461: reqwe...
+[1m[96m    Building[0m [=======================> ] 444/461: reqwe...
+[1m[96m    Building[0m [=======================> ] 445/461: reqwe...
+[1m[96m    Building[0m [=======================> ] 446/461: redb    
+                                                            

@@ -12,6 +12,8 @@ export const HandTracker = ({ onGesture, onHandMove, visible }: HandTrackerProps
     const webcamRef = useRef<Webcam>(null);
     const handLandmarkerRef = useRef<HandLandmarker | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [hasCameraError, setHasCameraError] = useState(false);
+    const [cameraErrorMessage, setCameraErrorMessage] = useState('');
     const lastGestureTime = useRef(0);
 
     useEffect(() => {
@@ -126,19 +128,37 @@ export const HandTracker = ({ onGesture, onHandMove, visible }: HandTrackerProps
     }, [isLoaded, onGesture, onHandMove]);
 
     return (
-        <div className={`fixed bottom-4 left-4 z-50 w-32 h-24 rounded-lg overflow-hidden border border-white/20 pointer-events-none transition-opacity duration-500 ${visible ? 'opacity-100' : 'opacity-0'}`}>
+        <div className={`fixed bottom-6 left-6 z-50 w-48 h-36 rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl pointer-events-none transition-all duration-700 ${visible ? 'opacity-100 scale-100' : 'opacity-0 scale-90'}`}>
+            <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                {hasCameraError ? (
+                    <div className="px-3 text-center">
+                        <p className="text-[10px] text-red-400 font-bold uppercase tracking-tighter">Camera Error</p>
+                        <p className="text-[8px] text-gray-500 mt-1 line-clamp-2">{cameraErrorMessage}</p>
+                    </div>
+                ) : !isLoaded && (
+                    <div className="w-4 h-4 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
+                )}
+            </div>
             <Webcam
                 ref={webcamRef}
                 audio={false}
-                width={128}
-                height={96}
+                width={192}
+                height={144}
+                onUserMediaError={(err) => {
+                    console.error("Camera Access Error:", err);
+                    setHasCameraError(true);
+                    setCameraErrorMessage(err.toString());
+                }}
                 screenshotFormat="image/jpeg"
                 videoConstraints={{
-                    width: 128,
-                    height: 96,
+                    width: 192,
+                    height: 144,
                     facingMode: "user"
                 }}
+                className="w-full h-full object-cover"
             />
+            {/* Holographic scanning effect */}
+            <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-transparent via-purple-500/10 to-transparent h-1/2 animate-scan" />
         </div>
     );
 };

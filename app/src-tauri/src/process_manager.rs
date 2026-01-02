@@ -60,6 +60,8 @@ impl ProcessManager {
         } else {
             Err("Ollama executable not found in common locations. Please install Ollama or launch manually.".to_string())
         }
+    }
+
     pub fn launch_neural_cortex() {
          std::thread::spawn(|| {
             // Check if server is already running (simple check by port or just try launch)

@@ -16,16 +16,21 @@ mod memory;
 mod agent_core;
 mod input_simulation;
 mod neural_bridge;
+mod db_util;
+mod oracle;
+mod process_dom; // New module
 
 use crate::vision_engine::VisionEngine;
 use tauri::{Manager, WebviewWindow, Emitter};
 use std::process::Command;
 use tokio::sync::Mutex;
-use rusqlite::{Connection, Result as SqlResult};
+use crate::db_util::{CHAT_TABLE, KNOWLEDGE_TABLE, SETTINGS_TABLE, LEARNED_TABLE};
+use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use crate::ai_core::AiManager;
 use crate::commands::{open_url, execute_system_command};
+use crate::process_dom::SystemSnapshot;
 
 // Database models
 #[derive(Debug, Serialize, Deserialize)]
@@ -53,62 +58,10 @@ struct AppState {
     pending_learning: Mutex<Option<String>>,
     is_speaking: Mutex<bool>,
     agent_core: std::sync::Arc<Mutex<agent_core::AgentCore>>,
+    db: std::sync::Arc<db_util::MonarchDB>,
 }
 
-// Initialize database
-fn init_database(app_handle: &tauri::AppHandle) -> Result<Connection, rusqlite::Error> {
-    let app_dir = app_handle.path().app_data_dir().expect("Failed to get app data dir");
-    std::fs::create_dir_all(&app_dir).expect("Failed to create app data directory");
-    
-    let db_path = app_dir.join("monarch.db");
-    let conn = Connection::open(db_path)?;
-    
-    // Create tables
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS chat_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            role TEXT NOT NULL,
-            content TEXT NOT NULL,
-            timestamp TEXT NOT NULL
-        )",
-        [],
-    )?;
-
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS settings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            theme TEXT NOT NULL,
-            voice_enabled INTEGER NOT NULL,
-            ai_mode TEXT NOT NULL
-        )",
-        [],
-    )?;
-
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS learned_commands (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            trigger_phrase TEXT NOT NULL UNIQUE,
-            action_type TEXT NOT NULL,
-            action_data TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )",
-        [],
-    )?;
-
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS knowledge_base (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            category TEXT NOT NULL,
-            content TEXT NOT NULL,
-            source TEXT,
-            importance INTEGER DEFAULT 1,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )",
-        [],
-    )?;
-
-    Ok(conn)
-}
+// Database initialization logic moved to db_util.rs
 
 // Tauri Commands
 #[tauri::command]
@@ -155,14 +108,20 @@ fn system_notify(title: String, body: String) -> Result<(), String> {
 #[tauri::command]
 async fn save_chat_message(role: String, content: String, app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let ai_manager = state.ai_manager.lock().await;
-    let conn = Connection::open(&ai_manager.db_path).map_err(|e| e.to_string())?;
+    let db = state.db.db();
     
     let timestamp = chrono::Utc::now().to_rfc3339();
-    conn.execute(
-        "INSERT INTO chat_history (role, content, timestamp) VALUES (?1, ?2, ?3)",
-        [&role, &content, &timestamp],
-    ).map_err(|e| e.to_string())?;
+    let id = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0) as u64;
+    
+    let msg = ChatMessage { id: Some(id as i64), role, content, timestamp };
+    let json = serde_json::to_string(&msg).map_err(|e| e.to_string())?;
+
+    let write_txn = db.begin_write().map_err(|e| e.to_string())?;
+    {
+        let mut table = write_txn.open_table(CHAT_TABLE).map_err(|e| e.to_string())?;
+        table.insert(id, json.as_str()).map_err(|e| e.to_string())?;
+    }
+    write_txn.commit().map_err(|e| e.to_string())?;
     
     Ok(())
 }
@@ -170,71 +129,75 @@ async fn save_chat_message(role: String, content: String, app: tauri::AppHandle)
 #[tauri::command]
 async fn get_chat_history(app: tauri::AppHandle) -> Result<Vec<ChatMessage>, String> {
     let state = app.state::<AppState>();
-    let ai_manager = state.ai_manager.lock().await;
-    let conn = Connection::open(&ai_manager.db_path).map_err(|e| e.to_string())?;
+    let db = state.db.db();
     
-    let mut stmt = conn.prepare("SELECT id, role, content, timestamp FROM chat_history ORDER BY id DESC LIMIT 50")
-        .map_err(|e| e.to_string())?;
+    let read_txn = db.begin_read().map_err(|e| e.to_string())?;
+    let table = read_txn.open_table(CHAT_TABLE).map_err(|e| e.to_string())?;
     
-    let messages = stmt.query_map([], |row| {
-        Ok(ChatMessage {
-            id: row.get(0)?,
-            role: row.get(1)?,
-            content: row.get(2)?,
-            timestamp: row.get(3)?,
-        })
-    }).map_err(|e| e.to_string())?
-    .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())?;
+    let mut messages: Vec<ChatMessage> = Vec::new();
+    for item in table.iter().map_err(|e| e.to_string())? {
+        if let Ok((_id, json_val)) = item {
+            if let Ok(msg) = serde_json::from_str(json_val.value()) {
+                messages.push(msg);
+            }
+        }
+    }
     
-    Ok(messages)
+    messages.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+    Ok(messages.into_iter().take(50).collect())
 }
 
 #[tauri::command]
 async fn clear_chat_history(app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let ai_manager = state.ai_manager.lock().await;
-    let conn = Connection::open(&ai_manager.db_path).map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM chat_history", []).map_err(|e| e.to_string())?;
+    let db = state.db.db();
+    
+    let write_txn = db.begin_write().map_err(|e| e.to_string())?;
+    {
+        let mut table = write_txn.open_table(CHAT_TABLE).map_err(|e| e.to_string())?;
+        let keys: Vec<u64> = table.iter().map_err(|e| e.to_string())?.filter_map(Result::ok).map(|i| i.0.value()).collect();
+        for key in keys {
+            table.remove(key).map_err(|e| e.to_string())?;
+        }
+    }
+    write_txn.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
 
 #[tauri::command]
 async fn get_settings(app: tauri::AppHandle) -> Result<UserSettings, String> {
     let state = app.state::<AppState>();
-    let ai_manager = state.ai_manager.lock().await;
-    let conn = Connection::open(&ai_manager.db_path).map_err(|e| e.to_string())?;
+    let db = state.db.db();
     
-    let mut stmt = conn.prepare("SELECT id, theme, voice_enabled, ai_mode FROM settings LIMIT 1")
-        .map_err(|e| e.to_string())?;
+    let read_txn = db.begin_read().map_err(|e| e.to_string())?;
+    let table = read_txn.open_table(SETTINGS_TABLE).map_err(|e| e.to_string())?;
     
-    let settings = stmt.query_row([], |row| {
-        Ok(UserSettings {
-            id: row.get(0)?,
-            theme: row.get(1)?,
-            voice_enabled: row.get::<_, i64>(2)? == 1,
-            ai_mode: row.get(3)?,
-        })
-    }).unwrap_or(UserSettings {
+    if let Ok(Some(json_val)) = table.get(1) {
+        if let Ok(settings) = serde_json::from_str(json_val.value()) {
+            return Ok(settings);
+        }
+    }
+    
+    Ok(UserSettings {
         id: None,
         theme: "dark".to_string(),
         voice_enabled: true,
         ai_mode: "local".to_string(),
-    });
-    
-    Ok(settings)
+    })
 }
 
 #[tauri::command]
 async fn update_settings(settings: UserSettings, app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let ai_manager = state.ai_manager.lock().await;
-    let conn = Connection::open(&ai_manager.db_path).map_err(|e| e.to_string())?;
+    let db = state.db.db();
     
-    conn.execute(
-        "INSERT OR REPLACE INTO settings (id, theme, voice_enabled, ai_mode) VALUES (1, ?1, ?2, ?3)",
-        [&settings.theme, &(settings.voice_enabled as i64).to_string(), &settings.ai_mode],
-    ).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string(&settings).map_err(|e| e.to_string())?;
+    let write_txn = db.begin_write().map_err(|e| e.to_string())?;
+    {
+        let mut table = write_txn.open_table(SETTINGS_TABLE).map_err(|e| e.to_string())?;
+        table.insert(1, json.as_str()).map_err(|e| e.to_string())?;
+    }
+    write_txn.commit().map_err(|e| e.to_string())?;
     
     Ok(())
 }
@@ -247,14 +210,15 @@ async fn learn_command(
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let ai_manager = state.ai_manager.lock().await;
+    let db = state.db.db();
     
-    // Save to SQLite (Local Backup)
-    let conn = Connection::open(&ai_manager.db_path).map_err(|e| e.to_string())?;
-    conn.execute(
-        "INSERT OR REPLACE INTO learned_commands (trigger_phrase, action_type, action_data) VALUES (?1, ?2, ?3)",
-        [&command.to_lowercase(), &action_type, &action_data],
-    ).map_err(|e| e.to_string())?;
+    let action_json = json!({"type": action_type, "data": action_data}).to_string();
+    let write_txn = db.begin_write().map_err(|e| e.to_string())?;
+    {
+        let mut table = write_txn.open_table(LEARNED_TABLE).map_err(|e| e.to_string())?;
+        table.insert(command.to_lowercase().as_str(), action_json.as_str()).map_err(|e| e.to_string())?;
+    }
+    write_txn.commit().map_err(|e| e.to_string())?;
     
     Ok(())
 }
@@ -444,6 +408,15 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                     
                     return Ok("Task completed.".to_string());
                 } else if let Some((cmd, target)) = intent_to_command(&intent) {
+                    // NEW: Handle Transformation
+                    if cmd == "transform" {
+                        let _ = app.emit("set_persona_form", target.clone());
+                        let response = if target == "human" { "Трансформация в человека." } else { "Возвращаюсь в космическую форму." };
+                        let tts = state.tts_engine.lock().await;
+                        let _ = tts.speak(response).await;
+                        return Ok(response.to_string());
+                    }
+
                     if let Ok(msg) = command_executor::execute(&cmd, &target).await {
                         let mut learning_engine = state.learning_engine.lock().await;
                         learning_engine.learn_command(message.clone(), cmd.clone(), target.clone()).await;
@@ -612,66 +585,23 @@ async fn get_os_dom(window_title: Option<String>, _app: tauri::AppHandle) -> Res
 
 
 #[tauri::command]
-async fn save_knowledge(category: String, content: String, source: Option<String>, app_handle: tauri::AppHandle) -> Result<(), String> {
-    let app_data_dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
-    let db_path = app_data_dir.join("monarch.db");
-    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
-    
-    conn.execute(
-        "INSERT INTO knowledge_base (category, content, source) VALUES (?1, ?2, ?3)",
-        [category, content, source.unwrap_or_default()],
-    ).map_err(|e| e.to_string())?;
-    
-    Ok(())
-}
-
-#[tauri::command]
-async fn query_knowledge(query: String, app_handle: tauri::AppHandle) -> Result<Vec<Value>, String> {
-    let app_data_dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
-    let db_path = app_data_dir.join("monarch.db");
-    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
-    
-    let mut stmt = conn.prepare("SELECT id, category, content, source, created_at FROM knowledge_base WHERE content LIKE ?1 OR category LIKE ?1")
-        .map_err(|e| e.to_string())?;
-    
-    let search_pattern = format!("%{}%", query);
-    let rows = stmt.query_map([search_pattern], |row| {
-        Ok(json!({
-            "id": row.get::<_, i64>(0)?,
-            "category": row.get::<_, String>(1)?,
-            "content": row.get::<_, String>(2)?,
-            "source": row.get::<_, String>(3)?,
-            "created_at": row.get::<_, String>(4)?,
-        }))
-    }).map_err(|e| e.to_string())?;
-    
-    let mut results = Vec::new();
-    for row in rows {
-        results.push(row.map_err(|e| e.to_string())?);
-    }
-    
-    Ok(results)
-}
-
-#[tauri::command]
-async fn delete_knowledge(id: i64, app_handle: tauri::AppHandle) -> Result<(), String> {
-    let app_data_dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
-    let db_path = app_data_dir.join("monarch.db");
-    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
-    
-    conn.execute("DELETE FROM knowledge_base WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
 async fn update_persona(skin: String, app_handle: tauri::AppHandle) -> Result<(), String> {
-    // Save persona to settings table
-    let app_data_dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
-    let db_path = app_data_dir.join("monarch.db");
-    let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
+    let state = app_handle.state::<AppState>();
+    let db = state.db.db();
     
-    conn.execute("UPDATE settings SET theme = ?1 WHERE id = 1", [skin]).map_err(|e| e.to_string())?;
-    Ok(())
+    // Get current settings or default
+    let mut settings = match get_settings(app_handle.clone()).await {
+        Ok(s) => s,
+        Err(_) => UserSettings { id: None, theme: skin.clone(), voice_enabled: true, ai_mode: "local".to_string() }
+    };
+    
+    settings.theme = skin;
+    update_settings(settings, app_handle).await
+}
+
+#[tauri::command]
+async fn get_process_dom() -> Result<process_dom::SystemSnapshot, String> {
+    process_dom::get_system_snapshot()
 }
 
 #[tauri::command]
@@ -712,13 +642,17 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let app_handle = app.handle();
-            let _ = init_database(&app_handle);
+            let app_data_dir = app_handle.path().app_data_dir().expect("Failed to get app data dir");
+            std::fs::create_dir_all(&app_data_dir).expect("Failed to create app data directory");
+            
+            let monarch_db = std::sync::Arc::new(db_util::MonarchDB::new(app_data_dir.join("monarch_v2.redb")));
 
             let app_handle_clone = app_handle.clone();
+            let monarch_db_clone = monarch_db.clone();
             let (ai_manager, local_ai) = tauri::async_runtime::block_on(async move {
-                let ai_manager = AiManager::new(&app_handle_clone).await;
+                let ai_manager = AiManager::new(&app_handle_clone, monarch_db_clone).await;
                 let app_data_dir = app_handle_clone.path().app_data_dir().unwrap();
-                let db_path = app_data_dir.join("monarch.db");
+                let db_path = app_data_dir.join("monarch_v2.redb");
                 let local_ai = local_ai::LocalAI::new(db_path);
                 (ai_manager, local_ai)
             });
@@ -731,7 +665,7 @@ fn main() {
             });
 
             let local_ai = std::sync::Arc::new(tokio::sync::Mutex::new(local_ai));
-            let memory_system = std::sync::Arc::new(memory::MemorySystem::new(app_handle.path().app_data_dir().unwrap()));
+            let memory_system = std::sync::Arc::new(memory::MemorySystem::new(monarch_db.db()));
             let agent_core = std::sync::Arc::new(tokio::sync::Mutex::new(agent_core::AgentCore::new(local_ai.clone(), memory_system)));
 
             let _app_handle_clone = app_handle.clone();
@@ -743,6 +677,7 @@ fn main() {
                 pending_learning: tokio::sync::Mutex::new(None),
                 is_speaking: tokio::sync::Mutex::new(false),
                 agent_core: agent_core,
+                db: monarch_db,
             });
 
             // Auto-load models in background with retry logic and Process Manager
@@ -790,7 +725,7 @@ fn main() {
             set_volume_command, mute_volume_command, switch_desktop_command,
             scan_apps_command, launch_app_command, open_website_command,
             get_os_dom, agent_click, agent_type, activate_work_mode, ask_neural_cortex,
-            save_knowledge, query_knowledge, delete_knowledge, update_persona
+            oracle::save_knowledge, oracle::atlas_query_knowledge_final, oracle::delete_knowledge, oracle::update_knowledge, update_persona
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
