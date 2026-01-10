@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Terminal, Command, Cpu, Activity, Send, Mic, Zap, Layers, Network, ChevronRight, ChevronDown, Sparkles, Box, CircuitBoard } from 'lucide-react';
+import { Terminal, Activity, Zap, Layers, ChevronRight, ChevronDown, Sparkles, Box } from 'lucide-react';
 
 interface ProcessNode {
     pid: number;
@@ -23,6 +23,77 @@ interface LogEntry {
     time: string;
 }
 
+const ProcessNodeItem: React.FC<{ node: ProcessNode, depth: number }> = ({ node, depth }) => {
+    const [isOpen, setIsOpen] = useState(depth < 1);
+    const [isHovered, setIsHovered] = useState(false);
+    const hasChildren = node.children && node.children.length > 0;
+
+    const handleAction = async (action: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        try {
+            const res = await invoke(action, { pid: node.pid });
+            console.log(res);
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    if (depth > 50) return null; // Safety against infinite recursion
+
+    return (
+        <div className="select-none" onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)}>
+            <div
+                className={`flex items-center gap-2 py-1.5 px-3 hover:bg-white/5 rounded-lg cursor-pointer transition-colors group ${isOpen ? 'bg-white/[0.02]' : ''}`}
+                onClick={() => hasChildren && setIsOpen(!isOpen)}
+                style={{ marginLeft: `${depth * 16}px` }}
+            >
+                {hasChildren ? (
+                    isOpen ? <ChevronDown className="w-3 h-3 text-purple-400" /> : <ChevronRight className="w-3 h-3 text-gray-500" />
+                ) : (
+                    <Box className="w-3 h-3 text-blue-400/50" />
+                )}
+
+                <div className="flex-1 flex items-center justify-between overflow-hidden">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-[13px] text-gray-200 font-medium truncate max-w-[300px]">{node.name}</span>
+                        {node.pid > 0 && <span className="text-[9px] text-gray-500 font-mono">[{node.pid}]</span>}
+                    </div>
+
+                    <div className="flex items-center gap-4 text-[10px] font-mono shrink-0">
+                        {isHovered && node.pid > 0 && (
+                            <div className="flex bg-black/40 backdrop-blur-md rounded-md border border-white/10 overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                                <button onClick={(e) => handleAction('suspend_process_command', e)} className="px-2 py-1 hover:bg-amber-500/20 text-amber-500 transition-colors border-r border-white/5" title="Suspend">
+                                    <Activity className="w-3 h-3" />
+                                </button>
+                                <button onClick={(e) => handleAction('resume_process_command', e)} className="px-2 py-1 hover:bg-emerald-500/20 text-emerald-500 transition-colors border-r border-white/5" title="Resume">
+                                    <Zap className="w-3 h-3" />
+                                </button>
+                                <button onClick={(e) => handleAction('kill_process_command', e)} className="px-2 py-1 hover:bg-red-500/20 text-red-500 transition-colors" title="Kill">
+                                    <Terminal className="w-3 h-3" />
+                                </button>
+                            </div>
+                        )}
+                        <div className="flex items-center gap-1.5 w-24 justify-end">
+                            <div className="w-12 h-1 bg-gray-800 rounded-full overflow-hidden">
+                                <div className="h-full bg-purple-500" style={{ width: `${Math.min(100, (node.memory_usage / 1024 / 1024 / 100) * 100)}%` }} />
+                            </div>
+                            <span className="text-gray-400">{(node.memory_usage / 1024 / 1024).toFixed(0)}MB</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {hasChildren && isOpen && (
+                <div className="mt-0.5 border-l border-white/5 ml-4">
+                    {node.children.map((child, i) => (
+                        <ProcessNodeItem key={`${child.pid}-${i}`} node={child} depth={depth + 1} />
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 export const AgentMonitor: React.FC = () => {
     const [systemState, setSystemState] = useState<SystemSnapshot | null>(null);
     const [status, setStatus] = useState("SYSTEM READY");
@@ -43,26 +114,57 @@ export const AgentMonitor: React.FC = () => {
     }, [logs]);
 
     const addLog = (type: LogEntry['type'], message: string) => {
-        setLogs(prev => [...prev.slice(-40), {
+        setLogs(prev => [...prev.slice(-30), { // Reduced buffer for RAM
             type,
             message,
             time: new Date().toLocaleTimeString('en-US', { hour12: false })
         }]);
     };
 
+    const buildTree = (processes: any[]): ProcessNode[] => {
+        if (processes.length > 300) return []; // Too many processes, skip tree building for RAM
+        const map = new Map();
+        const roots: ProcessNode[] = [];
+
+        // 1. First pass: Create all nodes
+        processes.forEach(p => {
+            map.set(p.pid, { ...p, children: [] });
+        });
+
+        // 2. Second pass: Connect children to parents (with cycle prevention)
+        processes.forEach(p => {
+            const node = map.get(p.pid);
+            if (p.parent_pid && p.parent_pid !== p.pid && map.has(p.parent_pid)) {
+                map.get(p.parent_pid).children.push(node);
+            } else {
+                roots.push(node);
+            }
+        });
+
+        // 3. Recursive sort with cycle protection
+        const sortNodes = (nodes: ProcessNode[], seen = new Set<number>()) => {
+            nodes.sort((a, b) => b.memory_usage - a.memory_usage);
+            nodes.forEach(n => {
+                if (!seen.has(n.pid)) {
+                    seen.add(n.pid);
+                    sortNodes(n.children, seen);
+                }
+            });
+        };
+        sortNodes(roots);
+
+        return roots;
+    };
+
     const scanSystem = async () => {
         setIsScanning(true);
         try {
-            const snapshot: SystemSnapshot = await invoke('get_process_dom');
-            // Transform flat list to tree if needed, but backend sends flat list of simplified nodes in this first iteration.
-            // Wait, backend sends ProcessNode which has 'children'. The backend logic in process_dom.rs constructed a flat list for now.
-            // Let's assume flat list and render it virtualized or just list for now.
-            // Actually, for "Process Tree", we prefer a tree. But building it in frontend is expensive.
-            // Let's just list active processes sorted by memory for now.
-            setSystemState(snapshot);
-            if (!systemState) addLog('success', `System Interface Linked. Processes: ${snapshot.processes.length}`);
+            const snapshot: any = await invoke('get_process_dom');
+            const tree = buildTree(snapshot.processes);
+            setSystemState({ ...snapshot, processes: tree });
+            if (!systemState) addLog('success', "Kernel Interface Established.");
         } catch (e) {
-            addLog('error', `Scan Failed: ${e}`);
+            addLog('error', `Kernel Scan Error: ${e}`);
         } finally {
             setIsScanning(false);
         }
@@ -72,15 +174,16 @@ export const AgentMonitor: React.FC = () => {
         e.preventDefault();
         if (!inputCmd.trim() || isProcessing) return;
 
-        const cmd = inputCmd;
+        const cmd = inputCmd.trim();
         setInputCmd("");
         setIsProcessing(true);
-        addLog('info', `USER: ${cmd}`);
+        addLog('system', `Dispatching: ${cmd}`);
 
         try {
-            await invoke('chat_with_ai', { message: cmd, initialContext: "[FROM AGENT CONSOLE]" });
-        } catch (error) {
-            addLog('error', `Execution Error: ${error}`);
+            const res = await invoke('execute_agent_command', { command: cmd });
+            addLog('success', `Cortex Response: ${res}`);
+        } catch (err) {
+            addLog('error', `Execution Refused: ${err}`);
         } finally {
             setIsProcessing(false);
         }
@@ -88,26 +191,22 @@ export const AgentMonitor: React.FC = () => {
 
     useEffect(() => {
         scanSystem();
-        // Polling for real-time updates (every 2s)
-        const interval = setInterval(scanSystem, 2000);
+        const interval = setInterval(scanSystem, 10000); // 10s interval for laptop stability
 
         const unlistens = [
             listen<any>('agent-action', (event) => {
                 setThought(event.payload.thought);
-                setStatus(`EXECUTING: ${event.payload.command?.toUpperCase() || 'PROCESSING'}`);
+                setStatus(`EXECUTING: ${event.payload.command?.toUpperCase() || 'BUSY'}`);
                 if (event.payload.thought) addLog('thought', event.payload.thought);
             }),
-            listen<{ type: string, message: string }>('agent-log', (event) => {
-                let logType: LogEntry['type'] = 'info';
-                if (event.payload.type === 'error') logType = 'error';
-                if (event.payload.type === 'success') logType = 'success';
-                addLog(logType, event.payload.message);
+            listen<any>('agent-log', (event) => {
+                addLog(event.payload.type as any, event.payload.message);
             }),
             listen<any>('agent-status', (event) => {
                 if (event.payload.status === "idle") {
                     setThought(null);
-                    setStatus("AWAITING INSTRUCTION");
-                    addLog('system', "Cycle Complete.");
+                    setStatus("AWAITING COMMAND");
+                    addLog('system', "Memory Buffer Cleared.");
                 }
             })
         ];
@@ -118,164 +217,149 @@ export const AgentMonitor: React.FC = () => {
         };
     }, []);
 
-    const getStatusColor = () => {
-        if (status.includes("SUCCESS") || status.includes("READY")) return "text-emerald-400";
-        if (status.includes("ERROR")) return "text-red-500";
-        if (status.includes("AWAITING")) return "text-purple-400";
-        return "text-amber-400 animate-pulse";
-    };
-
     return (
-        <div className="h-screen w-full bg-[#050505] text-white font-sans overflow-hidden relative selection:bg-purple-500/30">
-            {/* Improved Background */}
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-purple-900/10 via-[#050505] to-[#050505]" />
-            <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] pointer-events-none" />
+        <div className="h-screen w-full bg-[#050508] text-white font-outfit overflow-hidden relative">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,_rgba(88,28,135,0.1),_transparent)]" />
 
-            <div className="h-full grid grid-rows-[auto_1fr_auto] gap-0 relative z-10 backdrop-blur-sm flex flex-col">
-
+            <div className="h-full flex flex-col relative z-10 border border-white/5 m-4 rounded-2xl overflow-hidden bg-black/40 backdrop-blur-3xl shadow-2xl">
                 {/* Header */}
-                <header className="px-6 py-4 flex justify-between items-center border-b border-white/[0.06] bg-[#0A0A0A]/80 backdrop-blur-md">
-                    <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 bg-gradient-to-br from-purple-500/10 to-blue-500/10 rounded-xl border border-white/10 flex items-center justify-center relative shadow-xl hover:scale-105 transition-transform">
-                            <CircuitBoard className="w-5 h-5 text-purple-400" />
+                <header className="px-8 py-6 flex justify-between items-center border-b border-white/5 bg-white/[0.02]">
+                    <div className="flex items-center gap-6">
+                        <div className="relative">
+                            <div className="w-12 h-12 bg-purple-600/20 rounded-2xl flex items-center justify-center border border-purple-500/30">
+                                <Sparkles className="w-6 h-6 text-purple-400" />
+                            </div>
+                            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-black animate-pulse" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold tracking-tight flex items-center gap-2 font-outfit">
-                                <span className="bg-clip-text text-transparent bg-gradient-to-r from-purple-200 via-purple-400 to-indigo-400">MONARCH KERNEL</span>
-                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 tracking-wider">V2.1</span>
+                            <h1 className="text-2xl font-bold tracking-tight bg-gradient-to-r from-white via-purple-200 to-indigo-300 bg-clip-text text-transparent">
+                                MONARCH COMMAND CENTER
                             </h1>
-                            <div className={`text-[10px] flex items-center gap-2 font-semibold tracking-wider uppercase mt-0.5 ${getStatusColor()}`}>
-                                <Activity className="w-3 h-3" />
-                                {status}
+                            <div className="flex items-center gap-3 mt-1">
+                                <span className={`text-[10px] font-bold tracking-widest uppercase py-0.5 px-2 rounded bg-white/5 ${status.includes('EXECUTING') ? 'text-amber-400' : 'text-emerald-400'}`}>
+                                    {status}
+                                </span>
+                                <span className="text-[10px] text-gray-500 font-mono tracking-tighter">
+                                    {new Date().toISOString()}
+                                </span>
                             </div>
                         </div>
                     </div>
 
-                    <div className="hidden md:flex gap-8 items-center bg-black/20 px-4 py-2 rounded-lg border border-white/5">
-                        <StatItem label="CPU THREADS" value={systemState ? `${systemState.processes.length}` : "--"} icon={<Cpu className="w-3 h-3" />} color="indigo" />
-                        <StatItem label="MEMORY" value={systemState ? `${Math.round(systemState.processes.reduce((acc, p) => acc + p.memory_usage, 0) / 1024 / 1024)} MB` : "--"} icon={<Layers className="w-3 h-3" />} color="purple" />
-                        <StatItem label="UPTIME" value="00:00:24" icon={<Network className="w-3 h-3" />} color="emerald" />
+                    <div className="flex gap-12 text-right">
+                        <div>
+                            <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em] mb-1">Live Processes</p>
+                            <p className="text-xl font-mono text-purple-300">{systemState?.processes.length || "--"}</p>
+                        </div>
+                        <div>
+                            <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em] mb-1">System Memory</p>
+                            <p className="text-xl font-mono text-blue-300">
+                                {systemState ? `${(systemState.processes.reduce((acc, p) => acc + p.memory_usage, 0) / 1024 / 1024 / 1024).toFixed(1)} GB` : "--"}
+                            </p>
+                        </div>
                     </div>
                 </header>
 
-                {/* Main Content */}
-                <main className="flex-1 grid grid-cols-12 gap-0 overflow-hidden divide-x divide-white/[0.06]">
+                {/* Grid */}
+                <div className="flex-1 grid grid-cols-12 overflow-hidden overflow-hidden">
+                    {/* Left: Process Tree */}
+                    <section className="col-span-8 flex flex-col border-r border-white/5 bg-black/20">
+                        <div className="px-6 py-4 flex items-center justify-between border-b border-white/5">
+                            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                                <Layers className="w-4 h-4 text-purple-400" /> Kernel Process Matrix
+                            </span>
+                            {isScanning && <div className="w-3 h-3 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />}
+                        </div>
 
-                    {/* Process Visualizer */}
-                    <section className="col-span-8 flex flex-col relative bg-[#070709]/50">
-                        {thought && (
-                            <div className="absolute top-6 left-6 right-6 z-20 pointer-events-none">
-                                <div className="bg-[#121212]/90 backdrop-blur-xl border-l-2 border-purple-500 p-4 rounded-r-xl shadow-2xl shadow-purple-900/10 transform transition-all animate-in slide-in-from-top-2">
-                                    <div className="flex items-center gap-2 mb-1.5">
-                                        <Sparkles className="w-3 h-3 text-purple-400 animate-pulse" />
-                                        <span className="text-[10px] font-bold text-purple-400 uppercase tracking-widest">Reasoning Engine</span>
-                                    </div>
-                                    <p className="text-sm text-gray-200 leading-relaxed font-light tracking-wide">{thought}</p>
+                        <div className="flex-1 overflow-y-auto px-6 py-4 custom-scrollbar">
+                            {systemState ? (
+                                <div className="space-y-1">
+                                    {systemState.processes.map((proc, i) => (
+                                        <ProcessNodeItem key={proc.pid + "_" + i} node={proc} depth={0} />
+                                    ))}
                                 </div>
-                            </div>
-                        )}
-
-                        <div className="flex-1 overflow-auto p-6 custom-scrollbar">
-                            <div className="mb-4 flex items-center justify-between">
-                                <span className="text-xs font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
-                                    <Box className="w-3 h-3" /> System Process Tree
-                                </span>
-                                <span className="px-2 py-0.5 rounded text-[9px] bg-white/5 text-gray-400 font-mono animate-pulse">{isScanning ? 'SCANNING...' : 'LIVE'}</span>
-                            </div>
-
-                            <div className="space-y-0.5">
-                                {systemState ? (
-                                    systemState.processes.slice(0, 50).map((proc, i) => (
-                                        <ProcessRow key={proc.pid + "_" + i} process={proc} />
-                                    ))
-                                ) : (
-                                    <div className="h-40 flex items-center justify-center text-gray-600">Initializing Kernel Link...</div>
-                                )}
-                                {systemState && systemState.processes.length > 50 && (
-                                    <div className="text-center py-2 text-xs text-gray-600 italic">
-                                        + {systemState.processes.length - 50} background processes hidden
-                                    </div>
-                                )}
-                            </div>
+                            ) : (
+                                <div className="h-full flex flex-col items-center justify-center text-gray-600 gap-4">
+                                    <div className="w-8 h-8 border-2 border-white/5 border-t-purple-500 rounded-full animate-spin" />
+                                    <p className="text-xs tracking-widest">Synchronizing Visual DOM...</p>
+                                </div>
+                            )}
                         </div>
                     </section>
 
-                    {/* Logs Panel */}
-                    <section className="col-span-4 flex flex-col bg-[#0A0A0C]/80">
-                        <div className="p-3 border-b border-white/[0.06] flex items-center justify-between bg-black/20">
-                            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
-                                <Terminal className="w-3 h-3" /> Kernel Logs
+                    {/* Right: Thought & Logs */}
+                    <section className="col-span-4 flex flex-col bg-white/[0.01]">
+                        {/* reasoning */}
+                        <div className="p-6 border-b border-white/5">
+                            <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2 mb-4">
+                                <Zap className="w-4 h-4 text-amber-400" /> Neural Cortex Reasoning
                             </span>
+                            <div className="min-h-[100px] p-4 bg-purple-500/5 border border-purple-500/10 rounded-xl relative overflow-hidden">
+                                {thought ? (
+                                    <p className="text-sm text-purple-100/90 leading-relaxed font-light animate-in fade-in transition-all">
+                                        {thought}
+                                    </p>
+                                ) : (
+                                    <div className="flex flex-col items-center justify-center h-full gap-2 opacity-20">
+                                        <div className="w-12 h-[1px] bg-purple-500/50" />
+                                        <span className="text-[10px] tracking-widest">IDLE</span>
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                        <div className="flex-1 overflow-y-auto p-4 space-y-3 font-mono text-[11px] custom-scrollbar">
-                            {logs.map((log, i) => (
-                                <div key={i} className="flex gap-3 group animate-in fade-in slide-in-from-left-2 duration-300">
-                                    <span className="text-gray-600 shrink-0 select-none opacity-50">{log.time}</span>
-                                    <div className="flex-1 break-words">
-                                        <span className={`
-                                            ${log.type === 'error' ? 'text-red-400' : ''}
-                                            ${log.type === 'success' ? 'text-emerald-400' : ''}
-                                            ${log.type === 'thought' ? 'text-purple-300 italic opacity-80' : ''}
-                                            ${log.type === 'system' ? 'text-blue-400' : ''}
-                                            ${log.type === 'info' ? 'text-gray-300' : ''}
-                                        `}>
+
+                        {/* logs */}
+                        <div className="flex-1 flex flex-col overflow-hidden">
+                            <div className="px-6 py-4 border-b border-white/5 flex items-center gap-2">
+                                <Terminal className="w-4 h-4 text-gray-500" />
+                                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Command Buffer</span>
+                            </div>
+                            <div className="flex-1 overflow-y-auto p-6 font-mono text-[10px] space-y-3 custom-scrollbar">
+                                {logs.map((log, i) => (
+                                    <div key={i} className={`flex gap-3 group animate-in slide-in-from-left-2 duration-300`}>
+                                        <span className="text-gray-600 shrink-0 font-bold">[{log.time}]</span>
+                                        <span className={`flex-1 break-words ${log.type === 'error' ? 'text-red-400' :
+                                            log.type === 'success' ? 'text-emerald-400' :
+                                                log.type === 'thought' ? 'text-purple-400 italic' :
+                                                    'text-gray-400'
+                                            }`}>
                                             {log.message}
                                         </span>
                                     </div>
-                                </div>
-                            ))}
-                            <div ref={logsEndRef} />
+                                ))}
+                                <div ref={logsEndRef} />
+                            </div>
                         </div>
                     </section>
-                </main>
+                </div>
 
-                {/* Footer Command Input */}
-                <footer className="px-6 py-3 bg-[#050505] border-t border-white/[0.06] backdrop-blur-xl relative z-50">
-                    <form onSubmit={handleCommandSubmit} className="relative w-full max-w-5xl mx-auto flex gap-4">
-                        <div className="flex-1 relative group bg-[#0F0F12] border border-white/10 rounded-xl flex items-center shadow-lg focus-within:border-purple-500/50 transition-all">
-                            <div className="pl-4 text-gray-500">
-                                <Command className="w-4 h-4" />
+                {/* Footer Command */}
+                <footer className="p-8 bg-white/[0.02] border-t border-white/5">
+                    <form onSubmit={handleCommandSubmit} className="max-w-4xl mx-auto relative group">
+                        <div className="absolute -inset-0.5 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl blur opacity-10 group-focus-within:opacity-30 transition-all" />
+                        <div className="relative flex items-center bg-[#0C0C10] border border-white/10 rounded-2xl shadow-xl overflow-hidden focus-within:border-purple-500/50 transition-all">
+                            <div className="pl-6 text-gray-500 italic font-mono text-sm group-focus-within:text-purple-400 transition-colors">
+                                monarch_root@system:~$
                             </div>
                             <input
                                 type="text"
                                 value={inputCmd}
                                 onChange={(e) => setInputCmd(e.target.value)}
-                                placeholder="Execute System Command..."
-                                className="flex-1 bg-transparent border-none text-sm text-white px-3 py-3 focus:ring-0 placeholder:text-gray-600 font-light tracking-wide"
+                                placeholder="Broadcast direct instruction to kernel..."
+                                className="flex-1 bg-transparent border-none text-white px-4 py-4 focus:ring-0 text-sm placeholder:text-gray-700 font-light"
                             />
+                            <button
+                                type="submit"
+                                disabled={!inputCmd.trim() || isProcessing}
+                                className="mr-4 px-8 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 rounded-xl text-xs font-bold tracking-widest uppercase transition-all shadow-lg hover:shadow-purple-500/20 disabled:opacity-30"
+                            >
+                                {isProcessing ? "Executing..." : "Dispatch"}
+                            </button>
                         </div>
-                        <button type="submit" disabled={!inputCmd.trim() || isProcessing}
-                            className="px-6 bg-purple-600 hover:bg-purple-500 rounded-xl text-white disabled:opacity-30 transition-all shadow-lg shadow-purple-900/20 text-sm font-medium">
-                            EXECUTE
-                        </button>
                     </form>
                 </footer>
             </div>
         </div>
     );
 };
-
-const ProcessRow: React.FC<{ process: ProcessNode }> = ({ process }) => (
-    <div className="flex items-center gap-3 px-3 py-1.5 hover:bg-white/[0.04] rounded border border-transparent hover:border-white/[0.05] transition-colors group cursor-default">
-        <Box className="w-3 h-3 text-blue-400/70" />
-        <div className="flex-1 flex justify-between items-center">
-            <span className="text-[13px] text-gray-300 font-medium tracking-wide truncate max-w-[200px]">{process.name}</span>
-            <div className="flex items-center gap-4 text-[10px] text-gray-600 font-mono">
-                <span className="w-16 text-right">{process.pid}</span>
-                <span className="w-20 text-right group-hover:text-purple-400 transition-colors">
-                    {(process.memory_usage / 1024 / 1024).toFixed(1)} MB
-                </span>
-            </div>
-        </div>
-    </div>
-);
-
-const StatItem: React.FC<{ label: string, value: string, icon: React.ReactNode, color: string }> = ({ label, value, icon, color }) => (
-    <div className="flex flex-col items-start min-w-[80px]">
-        <span className={`text-[9px] font-bold text-gray-500 uppercase mb-0.5 flex items-center gap-1.5 tracking-wider`}>
-            {icon} {label}
-        </span>
-        <span className="text-xs font-semibold text-gray-200 font-mono tracking-tight">{value}</span>
-    </div>
-);
 

@@ -31,8 +31,8 @@ pub fn execute_system_command(command: &str) {
     // Basic implementation for running shell commands
     // WARNING: Be careful with this in production
     #[cfg(target_os = "windows")]
-    Command::new("cmd")
-        .args(["/C", command])
+    Command::new("powershell")
+        .args(["-Command", command])
         .creation_flags(0x08000000)
         .spawn()
         .ok();

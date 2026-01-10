@@ -21,16 +21,18 @@ pub struct AgentCore {
     ai: Arc<Mutex<LocalAI>>,
     // vision: Arc<VisionEngine>, // Instantiated on demand for thread safety
     memory: Arc<MemorySystem>,
+    python_bridge: Arc<crate::python_bridge::PythonBridge>,
     current_goal: Arc<Mutex<String>>,
     plan: Arc<Mutex<Vec<String>>>,
 }
 
 impl AgentCore {
-    pub fn new(ai: Arc<Mutex<LocalAI>>, memory: Arc<MemorySystem>) -> Self {
+    pub fn new(ai: Arc<Mutex<LocalAI>>, memory: Arc<MemorySystem>, python_bridge: Arc<crate::python_bridge::PythonBridge>) -> Self {
         Self {
             state: Arc::new(Mutex::new(AgentState::Idle)),
             ai,
             memory,
+            python_bridge,
             current_goal: Arc::new(Mutex::new(String::new())),
             plan: Arc::new(Mutex::new(Vec::new())),
         }
@@ -149,10 +151,16 @@ impl AgentCore {
                                      crate::input_simulation::InputSimulator::type_text(&target);
                                      context_log.push_str(&format!("Action: type ({}) -> Success: Typed text\n", target));
                                  },
-                                 "press_key" => {
-                                      crate::input_simulation::InputSimulator::press_key(&target);
-                                      context_log.push_str(&format!("Action: press_key ({}) -> Success\n", target));
-                                 },
+                                 "wait" => {
+                                      let ms = target.parse::<u64>().unwrap_or(1000);
+                                      let _ = app.emit("agent-log", json!({"type": "info", "message": format!("Waiting {}ms", ms)}));
+                                      tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                                      context_log.push_str(&format!("Action: wait ({}) -> Success\n", ms));
+                                  },
+                                  "press_key" => {
+                                       crate::input_simulation::InputSimulator::press_key(&target);
+                                       context_log.push_str(&format!("Action: press_key ({}) -> Success\n", target));
+                                  },
                                  "click" => {
                                      let _ = app.emit("agent-log", json!({"type": "info", "message": format!("Clicking: {}", target)}));
                                      // Use local vision scope
@@ -167,6 +175,32 @@ impl AgentCore {
                                          Err(e) => {
                                              context_log.push_str(&format!("Action: click ({}) -> Failed: {}\n", target, e));
                                              let _ = app.emit("agent-log", json!({"type": "error", "message": format!("Click failed: {}", e)}));
+                                         }
+                                     }
+                                 },
+                                 "python_code" => {
+                                     let _ = app.emit("agent-log", json!({"type": "info", "message": format!("Generating code: {}", target)}));
+                                     match self.python_bridge.think(&target, "code", "").await {
+                                         Ok(res) => {
+                                             context_log.push_str(&format!("Action: python_code -> Success: {}\n", res.response));
+                                             let _ = app.emit("agent-log", json!({"type": "success", "message": "Code generated via Python Cortex"}));
+                                         },
+                                         Err(e) => {
+                                             context_log.push_str(&format!("Action: python_code -> Failed: {}\n", e));
+                                             let _ = app.emit("agent-log", json!({"type": "error", "message": format!("Python Brain Error: {}", e)}));
+                                         }
+                                     }
+                                 },
+                                 "python_message" => {
+                                     let _ = app.emit("agent-log", json!({"type": "info", "message": format!("Composing message: {}", target)}));
+                                     match self.python_bridge.think(&target, "message", "").await {
+                                         Ok(res) => {
+                                             context_log.push_str(&format!("Action: python_message -> Success: {}\n", res.response));
+                                             let _ = app.emit("agent-log", json!({"type": "success", "message": "Message composed via Python Cortex"}));
+                                         },
+                                         Err(e) => {
+                                             context_log.push_str(&format!("Action: python_message -> Failed: {}\n", e));
+                                             let _ = app.emit("agent-log", json!({"type": "error", "message": format!("Python Brain Error: {}", e)}));
                                          }
                                      }
                                  },

@@ -50,9 +50,11 @@ pub enum Intent {
 
     Brightness(u32),
     Chat(String),
+    Telegram(String), // New: Telegram messaging
     ActivateWorkMode,
     Agent(String), // New: Agent command intent
     Transform(String), // New: Transform command (human/cosmic)
+    Academic(String), // New: Scientific/Academic queries
     Unknown,
 }
 
@@ -146,11 +148,15 @@ lazy_static! {
     ];
 
     static ref HUMAN_FORM_KEYWORDS: Vec<&'static str> = vec![
-        "стань человеком", "превратись в человека", "человеческий облик", "human form", "become human", "face on", "face"
+        "прими человеческий облик", "стань человеком", "превратись в человека", "человеческий облик", "human form", "become human", "face on", "face"
     ];
 
     static ref COSMIC_FORM_KEYWORDS: Vec<&'static str> = vec![
         "вернись в космос", "космическая форма", "стань шаром", "cosmic form", "become cosmic", "face off", "sphere"
+    ];
+
+    static ref NORMAL_FORM_KEYWORDS: Vec<&'static str> = vec![
+        "обычный облик", "прими обычный облик", "вернись в норму", "обычный вид", "normal form", "reset"
     ];
 }
 
@@ -181,16 +187,21 @@ impl IntentParser {
     }
 
     fn fuzzy_match(input: &str, keywords: &[&str]) -> bool {
+        let input_words: Vec<&str> = input.split_whitespace().collect();
+        
         for &kw in keywords {
             if input.contains(kw) { return true; }
-            // Optimization: Skip extraction if length difference is too large (O(1) checks)
-            let len_diff = (input.len() as isize - kw.len() as isize).abs();
-            if len_diff > 3 { continue; } 
+            
+            // Check individual words
+            for word in &input_words {
+                let len_diff = (word.len() as isize - kw.len() as isize).abs();
+                if len_diff > 2 { continue; } 
 
-            let dist = Self::levenshtein_distance(input, kw);
-            // More lenient threshold: 2 chars or 25% of length
-            let threshold = std::cmp::max(2, kw.len() / 4);
-            if dist <= threshold && input.len() > 3 { return true; }
+                let dist = Self::levenshtein_distance(word, kw);
+                // Human-level tolerance: ~30% of length
+                let threshold = std::cmp::max(1, kw.len() / 3);
+                if dist <= threshold && word.len() > 3 { return true; }
+            }
         }
         false
     }
@@ -202,31 +213,33 @@ impl IntentParser {
         // Strip punctuation and wake words to be extra safe
         let mut input_str = input_lower
             .chars()
-            .filter(|c| !c.is_ascii_punctuation())
+            .filter(|c| !c.is_ascii_punctuation() || "+-*/^=".contains(*c))
             .collect::<String>();
-
-        let wake_words = vec![
-            "монарх",
-            "monarch",
-            "манарх",
-            "монах",
-            "манах",
-            "монар",
-            "мунарх",
-            "манар",
-        ];
-        for word in wake_words {
-            input_str = input_str.replace(word, "");
-        }
-        let input_str = input_str.trim().to_string();
+        input_str = input_str.trim().to_string();
         let input_lower = input_str.as_str();
 
-        // PRIORITY 1: Check for explicit agent commands FIRST (Fix for "Write to Telegram")
+        // QUICK MATH CHECK (Absolute Priority)
+        let math_keywords = vec!["сколько", "посчитай", "реши", "ответ"];
+        let has_math_op = input_lower.chars().any(|c| "+-*/^=".contains(c));
+        
+        if has_math_op || Self::matches_any(input_lower, &math_keywords) {
+             return Intent::Academic(input_lower.to_string());
+        }
+
+        // PRIORITY 1: Check for explicit agent commands FIRST
         let auto_triggers = vec!["создай", "найди", "напиши", "удали", "покажи", "отправь", "send", "write", "create", "find", "show"];
         for trigger in auto_triggers.iter() {
             if input_lower.starts_with(trigger) {
                 return Intent::Agent(input_lower.to_string());
             }
+        }
+        
+        // ACADEMIC/SCIENTIFIC KEYWORDS
+        let academic_keywords = vec!["реши", "посчитай", "физика", "математика", "тезис", "статья", "формула", "solve", "calculate", "physics", "math", "thesis", "abstract",
+            "литература", "история", "биология", "химия", "география", "экономика",
+            "literature", "history", "biology", "chemistry", "geography", "economics"];
+        if Self::matches_any(input_lower, &academic_keywords) {
+            return Intent::Academic(input_lower.to_string());
         }
 
         // 1. Check for volume with number first (громкость 50)
@@ -380,6 +393,28 @@ impl IntentParser {
             return Intent::Media(MediaAction::PlayPause);
         }
 
+        // 10.5 Telegram messaging
+        if input_lower.contains("телеграм") || input_lower.contains("telegram") {
+            if input_lower.contains("напиши") || input_lower.contains("отправь") || input_lower.contains("скинь") {
+                let msg = input.to_string();
+                let cleaned = msg
+                    .replace("напиши в телеграм", "")
+                    .replace("напиши через телеграм", "")
+                    .replace("напиши в телегу", "")
+                    .replace("отправь в телеграм", "")
+                    .replace("отправь через телеграм", "")
+                    .replace("скинь в телеграм", "")
+                    .replace("телеграм", "")
+                    .replace("telegram", "")
+                    .trim()
+                    .to_string();
+                
+                if !cleaned.is_empty() {
+                    return Intent::Telegram(cleaned);
+                }
+            }
+        }
+
         // NOW CHECK FAST TRIGGERS / AGENT COMMANDS
         
         // 5.5 Professional Work Mode / Agent Trigger
@@ -420,6 +455,9 @@ impl IntentParser {
         }
         if Self::matches_any(&input_lower, &COSMIC_FORM_KEYWORDS) {
             return Intent::Transform("cosmic".to_string());
+        }
+        if Self::matches_any(&input_lower, &NORMAL_FORM_KEYWORDS) {
+            return Intent::Transform("normal".to_string());
         }
 
         // FAST PATH: Check for exact prefix matches LAST
@@ -679,6 +717,8 @@ pub fn intent_to_command(intent: &Intent) -> Option<(String, String)> {
         &Intent::Transform(ref form) => Some(("transform".to_string(), form.clone())),
 
         &Intent::Agent(ref cmd) => Some(("agent_command".to_string(), cmd.clone())),
+        &Intent::Academic(ref query) => Some(("academic_solve".to_string(), query.clone())),
+        &Intent::Telegram(ref msg) => Some(("telegram_send".to_string(), msg.clone())),
         &Intent::Chat(_) => None,
         &Intent::Unknown => None,
     }

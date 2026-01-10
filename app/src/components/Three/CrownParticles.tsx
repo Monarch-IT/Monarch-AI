@@ -9,7 +9,13 @@ interface CrownParticlesProps {
     isExpanded?: boolean;
 }
 
-export const CrownParticles = ({ count = 4000, radius = 4, handPos, isExpanded = false }: CrownParticlesProps) => {
+export const CrownParticles = ({
+    count = 4000,
+    radius = 4,
+    handPos,
+    isExpanded = false,
+    mode = 'cosmic'
+}: CrownParticlesProps & { mode?: string }) => {
     const points = useRef<THREE.Points>(null!);
     const targetRotation = useRef({ x: 0, y: 0 });
 
@@ -39,11 +45,6 @@ export const CrownParticles = ({ count = 4000, radius = 4, handPos, isExpanded =
             // Subtle noise on the contour
             const jitter = 0.05;
 
-            // Calculate Position
-            // x = r * cos(theta)
-            // z = r * sin(theta)
-            // y = calculated height based on angle
-
             const r = radius + (Math.random() - 0.5) * jitter;
             const h = hBase * 1.5 + (Math.random() - 0.5) * jitter;
 
@@ -69,15 +70,13 @@ export const CrownParticles = ({ count = 4000, radius = 4, handPos, isExpanded =
             const theta = Math.random() * Math.PI * 2;
             const hMax = getCrownHeight(theta) * 1.5;
 
-            // Random radius (Gaussian-ish bias towards edge looks better, but simple random is fine)
-            // We want them MAINLY near the edge but filling inward
+            // Random radius logic from original
             const rOffset = Math.random();
-            const r = (radius * 0.5) + (rOffset * radius * 0.5); // Fill outer 50% mostly
+            const r = (radius * 0.5) + (rOffset * radius * 0.5);
 
             const x = r * Math.cos(theta);
             const z = r * Math.sin(theta);
 
-            // Random height within the crown spike bound
             const y = (Math.random() * hMax) - 1.0;
 
             pos[ptr] = x;
@@ -85,10 +84,8 @@ export const CrownParticles = ({ count = 4000, radius = 4, handPos, isExpanded =
             pos[ptr + 2] = z;
 
             // COLOR: Monarch Theme (Purples, Blues, Pinks)
-            // H: 0.7-0.8 (Purple/Magenta), S: 0.8, L: 0.5-0.8
-            // Outer particles brighter, inner darker
-            const hue = 0.7 + (Math.random() * 0.15); // 0.7 = Purple, 0.85 = Pinkish
-            const lightness = 0.4 + (rOffset * 0.4);   // Outer particles lighter
+            const hue = 0.7 + (Math.random() * 0.15);
+            const lightness = 0.4 + (rOffset * 0.4);
 
             baseColor.setHSL(hue, 0.9, lightness);
 
@@ -105,33 +102,35 @@ export const CrownParticles = ({ count = 4000, radius = 4, handPos, isExpanded =
     useFrame((state) => {
         if (!points.current) return;
 
-        // Expansion Logic (Galaxy Mode)
-        const targetScale = isExpanded ? 3.0 : 1.0;
-        // Using lerp for smooth transition
-        points.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.05);
+        const isHuman = mode === 'human';
+
+        // Expansion & Placement Logic
+        const targetScale = isHuman ? 0.45 : (isExpanded ? 3.0 : 1.0);
+        const targetY = isHuman ? 1.65 : 0; // Sits perfectly on top of r=1.5 head
+
+        points.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08);
+        points.current.position.y = THREE.MathUtils.lerp(points.current.position.y, targetY, 0.08);
 
         // Rotation Animation
         points.current.rotation.y += 0.002 + (isExpanded ? 0.01 : 0);
 
         // Interaction Logic
         let targetX = 0;
-        let targetY = 0;
+        let targetY_rot = 0;
 
         if (handPos) {
-            // Hand control map
             targetX = (handPos.y - 0.5) * 1.5;
-            targetY = (handPos.x - 0.5) * 1.5;
+            targetY_rot = (handPos.x - 0.5) * 1.5;
         } else {
-            // Mouse parallax
             targetX = state.pointer.y * 0.2;
-            targetY = state.pointer.x * 0.2;
+            targetY_rot = state.pointer.x * 0.2;
         }
 
         targetRotation.current.x = THREE.MathUtils.lerp(targetRotation.current.x, targetX, 0.1);
-        targetRotation.current.y = THREE.MathUtils.lerp(targetRotation.current.y, targetY, 0.1);
+        targetRotation.current.y = THREE.MathUtils.lerp(targetRotation.current.y, targetY_rot, 0.1);
 
         points.current.rotation.x = targetRotation.current.x;
-        points.current.rotation.z = targetRotation.current.y * 0.2; // Tilt Z slightly on Y rotation
+        points.current.rotation.z = targetRotation.current.y * 0.2;
     });
 
     return (
@@ -139,16 +138,10 @@ export const CrownParticles = ({ count = 4000, radius = 4, handPos, isExpanded =
             <bufferGeometry>
                 <bufferAttribute
                     attach="attributes-position"
-                    count={positions.length / 3}
-                    array={positions}
-                    itemSize={3}
                     args={[positions, 3]}
                 />
                 <bufferAttribute
                     attach="attributes-color"
-                    count={colors.length / 3}
-                    array={colors}
-                    itemSize={3}
                     args={[colors, 3]}
                 />
             </bufferGeometry>

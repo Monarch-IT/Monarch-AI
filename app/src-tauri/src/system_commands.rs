@@ -16,8 +16,8 @@ pub fn delete_file(path: &str) -> Result<String, String> {
 pub fn open_file(path: &str) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        StdCommand::new("cmd")
-            .args(&["/C", "start", "", path])
+        StdCommand::new("powershell")
+            .args(&["-Command", &format!("Start-Process '{}'", path)])
             .creation_flags(0x08000000)
             .spawn()
             .map_err(|e| format!("Failed to open file: {}", e))?;
@@ -218,35 +218,48 @@ pub fn restart_as_admin() -> Result<String, String> {
 pub fn launch_app(app_name: &str) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        // 0. SPECIAL CASE: Telegram (often has path issues)
+        // 0. SPECIAL CASE: Telegram (multi-path search)
         if app_name.to_lowercase().contains("telegram") {
+            // 0.1 Try Protocol Launch (Works for Store and Desktop)
+            if StdCommand::new("cmd")
+                .args(&["/C", "start", "tg://"])
+                .creation_flags(0x08000000)
+                .spawn()
+                .is_ok() {
+                return Ok("Telegram launched via protocol".to_string());
+            }
+
+            // 0.2 Fallback to manual path search
             let appdata = std::env::var("APPDATA").unwrap_or_default();
-            let tg_path = format!("{}\\Telegram Desktop\\Telegram.exe", appdata);
-            if std::path::Path::new(&tg_path).exists() {
-                StdCommand::new(&tg_path)
-                    .spawn()
-                    .map_err(|e| format!("Failed to launch Telegram: {}", e))?;
-                return Ok("Telegram launched from direct path".to_string());
+            let local_appdata = std::env::var("LOCALAPPDATA").unwrap_or_default();
+            
+            let possible_paths = vec![
+                format!("{}\\Telegram Desktop\\Telegram.exe", appdata),
+                format!("{}\\Telegram Desktop\\Telegram.exe", local_appdata),
+                "C:\\Program Files\\Telegram Desktop\\Telegram.exe".to_string(),
+                "C:\\Program Files (x86)\\Telegram Desktop\\Telegram.exe".to_string(),
+            ];
+
+            for path in possible_paths {
+                if std::path::Path::new(&path).exists() {
+                    StdCommand::new(&path)
+                        .spawn()
+                        .map_err(|e| format!("Failed to launch Telegram from {}: {}", path, e))?;
+                    return Ok(format!("Telegram launched from {}", path));
+                }
             }
         }
 
-        // 1. Попробуем найти через Get-StartApps (самый надежный способ для Windows 10/11)
-        let script = format!(
-            "$app = Get-StartApps | Where-Object {{ $_.Name -like '*{}*' }} | Select-Object -First 1; if ($app) {{ Start-Process $app.AppID }}",
-            app_name
-        );
-
-        let output = StdCommand::new("powershell")
-            .args(&["-Command", &script])
+        // 1. Прямой запуск через CMD (самый быстрый и легкий способ)
+        if StdCommand::new("cmd")
+            .args(&["/C", "start", "", app_name])
             .creation_flags(0x08000000)
-            .output();
-
-        if let Ok(_) = output {
-             // Success is hard to verify from Get-StartApps output in this brief format, 
-             // but if it worked, great. If not, fallthrough.
+            .spawn()
+            .is_ok() {
+            return Ok(format!("Приложение '{}' запущено через CMD", app_name));
         }
 
-        // 2. Поиск ярлыка в меню пуск (резервный метод)
+        // 2. Поиск ярлыка в меню пуск
         let start_menu_paths = vec![
             format!(
                 "{}\\Microsoft\\Windows\\Start Menu\\Programs",
@@ -264,15 +277,24 @@ pub fn launch_app(app_name: &str) -> Result<String, String> {
         }
 
         if let Some(path) = best_match {
-            // Verify path exists logic would be good here, but shortcut parsing is complex in Rust without crates.
-            // We rely on 'start' command handling it.
             StdCommand::new("cmd")
                 .args(&["/C", "start", "", &path])
                 .creation_flags(0x08000000)
                 .spawn()
                 .map_err(|e| format!("Failed to launch shortcut: {}", e))?;
-            return Ok(format!("Запускаю: {}", app_name));
+            return Ok(format!("Запускаю ярлык: {}", app_name));
         }
+
+        // 3. Резервный метод: PowerShell Get-StartApps (если CMD не справился)
+        let script = format!(
+            "$app = Get-StartApps | Where-Object {{ $_.Name -like '*{}*' }} | Select-Object -First 1; if ($app) {{ Start-Process $app.AppID }}",
+            app_name
+        );
+
+        let output = StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .output();
 
         // 3. Прямой запуск (если это .exe или в PATH)
         let direct_launch = StdCommand::new("cmd")
@@ -338,8 +360,8 @@ pub fn open_website(url: &str) -> Result<String, String> {
 
     #[cfg(target_os = "windows")]
     {
-        StdCommand::new("cmd")
-            .args(&["/C", "start", "", &full_url])
+        StdCommand::new("powershell")
+            .args(&["-Command", &format!("Start-Process '{}'", full_url)])
             .creation_flags(0x08000000)
             .spawn()
             .map_err(|e| format!("Failed to open website: {}", e))?;
@@ -483,16 +505,72 @@ pub fn close_window(window_name: &str) -> Result<String, String> {
 }
 
 // Управление процессами
-pub fn kill_process(process_name: &str) -> Result<String, String> {
+pub fn kill_process(pid: u32) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
         StdCommand::new("taskkill")
-            .args(&["/IM", process_name, "/F"])
+            .args(&["/PID", &pid.to_string(), "/F"])
             .creation_flags(0x08000000)
             .spawn()
             .map_err(|e| format!("Failed to kill process: {}", e))?;
     }
-    Ok(format!("Процесс '{}' остановлен", process_name))
+    Ok(format!("Процесс PID {} остановлен", pid))
+}
+
+pub fn kill_process_by_name(name: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        StdCommand::new("taskkill")
+            .args(&["/IM", name, "/F"])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to kill process {}: {}", name, e))?;
+    }
+    Ok(format!("Процесс '{}' остановлен", name))
+}
+
+pub fn suspend_process(pid: u32) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let script = format!(
+            "$proc = Get-Process -Id {}; if($proc) {{ (New-Object -ComObject WScript.Shell).Exec('powershell -Command \"[void](New-Object -ComObject Shell.Application).NameSpace(0).ParseName(''C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'').InvokeVerb(''RunAs'')\"'); }}",
+            pid
+        );
+        // Using a better way: ps-suspend or similar, but for now we'll use a known trick with NTDLL or skip
+        // Actually, let's use a simpler PowerShell script that calls NTDLL via Add-Type for reliable suspend
+        let ps_suspend = format!(r#"
+            $code = '[DllImport("ntdll.dll")] public static extern uint NtSuspendProcess(IntPtr ProcessHandle);'; 
+            $type = Add-Type -MemberDefinition $code -Name 'Win32' -Namespace 'Kernel' -PassThru; 
+            $proc = Get-Process -Id {}; 
+            $type::NtSuspendProcess($proc.Handle)
+        "#, pid);
+        
+        StdCommand::new("powershell")
+            .args(&["-Command", &ps_suspend])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to suspend: {}", e))?;
+    }
+    Ok(format!("Процесс {} приостановлен", pid))
+}
+
+pub fn resume_process(pid: u32) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let ps_resume = format!(r#"
+            $code = '[DllImport("ntdll.dll")] public static extern uint NtResumeProcess(IntPtr ProcessHandle);'; 
+            $type = Add-Type -MemberDefinition $code -Name 'Win32' -Namespace 'Kernel' -PassThru; 
+            $proc = Get-Process -Id {}; 
+            $type::NtResumeProcess($proc.Handle)
+        "#, pid);
+        
+        StdCommand::new("powershell")
+            .args(&["-Command", &ps_resume])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to resume: {}", e))?;
+    }
+    Ok(format!("Процесс {} возобновлен", pid))
 }
 
 pub fn list_processes() -> Result<Vec<String>, String> {
@@ -758,4 +836,45 @@ pub fn open_excel() -> Result<String, String> {
 /// Открыть PowerPoint (просто запустить приложение)
 pub fn open_powerpoint() -> Result<String, String> {
     launch_app("Microsoft PowerPoint")
+}
+
+/// Отправка сообщения в Telegram через UI-автоматизацию
+pub fn telegram_send_message(message: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        // Strategy: Focus Telegram window (Store or Desktop), then SendKeys
+        let script = format!(
+            r#"
+            $wshell = New-Object -ComObject wscript.shell;
+            $tg = Get-Process | Where-Object {{ $_.ProcessName -like '*Telegram*' -or $_.MainWindowTitle -like '*Telegram*' }} | Select-Object -First 1;
+            if ($tg) {{
+                $wshell.AppActivate($tg.Id);
+                Start-Sleep -Milliseconds 600;
+                $wshell.SendKeys("{}");
+                Start-Sleep -Milliseconds 150;
+                $wshell.SendKeys("{{ENTER}}");
+                "Success"
+            }} else {{
+                "NotFound"
+            }}
+            "#,
+            message.replace("\"", "'").replace("{", "{{").replace("}", "}}")
+        );
+
+        let output = StdCommand::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| format!("Failed to execute Telegram script: {}", e))?;
+
+        let result = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if result == "Success" {
+            Ok(format!("Сообщение отправлено в Telegram: {}", message))
+        } else {
+            let _ = launch_app("Telegram");
+            Err("Telegram не найден или не активен. Я запустил его, попробуйте снова через секунду.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Telegram automation is only available on Windows".to_string())
 }

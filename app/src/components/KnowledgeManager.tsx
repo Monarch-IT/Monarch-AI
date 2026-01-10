@@ -87,7 +87,7 @@ export function KnowledgeManager() {
     return (
         <div className="flex flex-col h-full bg-[#0a0a14] text-white">
             {/* Header */}
-            <div className="p-6 pt-6 mt-14 border-b border-white/10 flex items-center justify-between bg-black/60 backdrop-blur-xl">
+            <div className="p-6 pt-6 mt-4 border-b border-white/10 flex items-center justify-between bg-black/60 backdrop-blur-xl">
                 <div className="flex items-center gap-4">
                     <div className="p-2 bg-purple-500/20 rounded-lg">
                         <Brain className="w-6 h-6 text-purple-400" />

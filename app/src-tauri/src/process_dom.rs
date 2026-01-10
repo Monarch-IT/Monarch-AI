@@ -7,10 +7,12 @@ use std::os::windows::process::CommandExt;
 pub struct ProcessNode {
     pub pid: u32,
     pub name: String,
+    pub path: String,
     pub cpu_usage: f64,
-    pub memory_usage: u64, // in bytes
+    pub memory_usage: u64,
     pub parent_pid: u32,
-    pub children: Vec<ProcessNode>,
+    pub start_time: String,
+    pub window_title: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -18,6 +20,7 @@ pub struct WindowNode {
     pub title: String,
     pub process_id: u32,
     pub is_visible: bool,
+    pub class_name: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -30,9 +33,27 @@ pub struct SystemSnapshot {
 pub fn get_system_snapshot() -> Result<SystemSnapshot, String> {
     #[cfg(target_os = "windows")]
     {
-        // 1. Get Processes via PowerShell (faster than tasklist for rich data)
+        // Efficient PowerShell script using Get-Process instead of CimInstance
         let ps_script = r#"
-            Get-CimInstance Win32_Process | Select-Object ProcessId, Name, ParentProcessId, @{N='Memory';E={$_.WorkingSetSize}}, @{N='CPU';E={0}} | ConvertTo-Json -Depth 1 -Compress
+            $procs = Get-Process | Select-Object Id, ProcessName, @{Name='ParentId';Expression={(Get-WmiObject Win32_Process -Filter "ProcessId=$($_.Id)").ParentProcessId}}, WorkingSet64, MainWindowTitle
+            $snapshot = @{
+                processes = $procs | ForEach-Object {
+                    @{
+                        pid = $_.Id
+                        name = $_.ProcessName
+                        memory_usage = $_.WorkingSet64
+                        parent_pid = if ($_.ParentId) { $_.ParentId } else { 0 }
+                        window_title = $_.MainWindowTitle
+                    }
+                }
+                windows = $procs | Where-Object { $_.MainWindowTitle } | ForEach-Object {
+                    @{
+                        title = $_.MainWindowTitle
+                        process_id = $_.Id
+                    }
+                }
+            }
+            $snapshot | ConvertTo-Json -Depth 2 -Compress
         "#;
 
         let output = Command::new("powershell")
@@ -46,45 +67,36 @@ pub fn get_system_snapshot() -> Result<SystemSnapshot, String> {
         }
 
         let raw_json = String::from_utf8_lossy(&output.stdout);
-        
-        // Parse JSON (Need serde_json, assuming it's available as it is used elsewhere)
-        // We will define a temporary struct for parsing
-        #[derive(Deserialize)]
-        struct RawProcess {
-            ProcessId: u32,
-            Name: String,
-            ParentProcessId: Option<u32>,
-            Memory: Option<u64>,
-        }
-        
-        let raw_processes: Vec<RawProcess> = serde_json::from_str(&raw_json)
-             .or_else(|_| {
-                 // Determine if it's a single object or array error. 
-                 // PowerShell ConvertTo-Json can return single object if only 1 process matches, but here we list all.
-                 // However, sometimes it wraps differently.
-                 // Let's try basic parsing or fallback.
-                 // Actually, if serde_json fails, it's an issue. 
-                 // Let's assume valid JSON for now or return empty.
-                 Ok::<Vec<RawProcess>, serde_json::Error>(vec![])
-             })
+        let snapshot: serde_json::Value = serde_json::from_str(&raw_json)
              .map_err(|e| format!("JSON parse error: {}", e))?;
 
-        // Build Tree (simplified for now: just list)
-        let mut processes: Vec<ProcessNode> = raw_processes.into_iter().map(|p| {
-            ProcessNode {
-                pid: p.ProcessId,
-                name: p.Name,
-                cpu_usage: 0.0, // Calculating CPU requires sampling, skipping for raw snapshot speed
-                memory_usage: p.Memory.unwrap_or(0),
-                parent_pid: p.ParentProcessId.unwrap_or(0),
-                children: vec![],
+        let mut processes = Vec::new();
+        if let Some(proc_arr) = snapshot["processes"].as_array() {
+            for p in proc_arr {
+                processes.push(ProcessNode {
+                    pid: p["pid"].as_u64().unwrap_or(0) as u32,
+                    name: p["name"].as_str().unwrap_or("").to_string(),
+                    path: p["path"].as_str().unwrap_or("").to_string(),
+                    cpu_usage: 0.0,
+                    memory_usage: p["memory_usage"].as_u64().unwrap_or(0),
+                    parent_pid: p["parent_pid"].as_u64().unwrap_or(0) as u32,
+                    start_time: p["start_time"].as_str().unwrap_or("").to_string(),
+                    window_title: p["window_title"].as_str().map(|s| s.to_string()),
+                });
             }
-        }).collect();
+        }
 
-        // 2. Get Windows (simulated for now using tasklist /v or just skipping)
-        // For true window DOM we need EnumWindows API which implies 'windows' crate. 
-        // Trying to keep it pure rust/powershell for stability.
-        let windows = vec![]; 
+        let mut windows = Vec::new();
+        if let Some(win_arr) = snapshot["windows"].as_array() {
+            for w in win_arr {
+                windows.push(WindowNode {
+                    title: w["title"].as_str().unwrap_or("").to_string(),
+                    process_id: w["process_id"].as_u64().unwrap_or(0) as u32,
+                    is_visible: w["is_visible"].as_bool().unwrap_or(false),
+                    class_name: w["class_name"].as_str().unwrap_or("").to_string(),
+                });
+            }
+        }
 
         use std::time::{SystemTime, UNIX_EPOCH};
         let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();

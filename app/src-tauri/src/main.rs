@@ -19,6 +19,8 @@ mod neural_bridge;
 mod db_util;
 mod oracle;
 mod process_dom; // New module
+// mod native_inference; // Removed: using python_bridge instead
+mod python_bridge; // Python AI Service Bridge
 
 
 use crate::vision_engine::VisionEngine;
@@ -60,6 +62,7 @@ struct AppState {
     is_speaking: Mutex<bool>,
     agent_core: std::sync::Arc<Mutex<agent_core::AgentCore>>,
     db: std::sync::Arc<db_util::MonarchDB>,
+    python_bridge: std::sync::Arc<python_bridge::PythonBridge>,
 }
 
 // Database initialization logic moved to db_util.rs
@@ -285,6 +288,87 @@ async fn open_website_command(url: String) -> Result<String, String> {
     system_commands::open_website(&url)
 }
 
+// Python AI Bridge Commands
+#[tauri::command]
+async fn python_generate_code(description: String, language: String, app: tauri::AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let bridge = &state.python_bridge;
+    
+    // Try to ensure Python service is running
+    if !bridge.health_check().await {
+        let _ = bridge.start_service();
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    
+    match bridge.generate_code(&description, &language).await {
+        Ok(response) => {
+            if response.success {
+                Ok(response.response)
+            } else {
+                Err(response.error.unwrap_or("Unknown error".to_string()))
+            }
+        }
+        Err(e) => Err(e)
+    }
+}
+
+#[tauri::command]
+async fn python_compose_message(recipient: String, topic: String, tone: String, app: tauri::AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let bridge = &state.python_bridge;
+    
+    // Try to ensure Python service is running
+    if !bridge.health_check().await {
+        let _ = bridge.start_service();
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    
+    match bridge.compose_message(&recipient, &topic, &tone).await {
+        Ok(response) => {
+            if response.success {
+                Ok(response.response)
+            } else {
+                Err(response.error.unwrap_or("Unknown error".to_string()))
+            }
+        }
+        Err(e) => Err(e)
+    }
+}
+
+#[tauri::command]
+async fn python_think(prompt: String, task_type: String, context: String, app: tauri::AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let bridge = &state.python_bridge;
+    
+    // Try to ensure Python service is running
+    if !bridge.health_check().await {
+        let _ = bridge.start_service();
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    
+    match bridge.think(&prompt, &task_type, &context).await {
+        Ok(response) => {
+            if response.success {
+                Ok(response.response)
+            } else {
+                Err(response.error.unwrap_or("Unknown error".to_string()))
+            }
+        }
+        Err(e) => Err(e)
+    }
+}
+
+#[tauri::command]
+async fn start_python_ai_service(app: tauri::AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let bridge = &state.python_bridge;
+    
+    match bridge.start_service() {
+        Ok(_) => Ok("Python AI Service started".to_string()),
+        Err(e) => Err(e)
+    }
+}
+
 fn is_admin() -> bool {
     #[cfg(windows)]
     {
@@ -366,14 +450,13 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                 let _ = app.emit("agent-log", json!({"type": "warning", "message": "Приложение запущено без прав администратора. Некоторые функции (PyCharm, системные настройки) могут не работать."}));
             }
             
-            if intent != Intent::Unknown {
-                if let Intent::Chat(response_text) = intent {
+            match intent {
+                Intent::Chat(response_text) => {
                     let tts = state.tts_engine.lock().await;
                     let _ = tts.speak(&response_text).await;
                     return Ok(response_text);
                 }
-
-                if intent == Intent::ActivateWorkMode {
+                Intent::ActivateWorkMode => {
                     if let Some(agent_win) = app.get_webview_window("agent") {
                         let _ = agent_win.show();
                         let _ = agent_win.set_focus();
@@ -383,47 +466,91 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                         return Ok(response);
                     }
                 }
+                Intent::Academic(query) => {
+                    // FAST SIMULATION ROUTE: Use Python Cortex for sub-second planning
+                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🧠 Routing to Fast Simulation Cortex..."}));
+                    let client = reqwest::Client::new();
+                    let response = client.post("http://127.0.0.1:11435/logic/simulate")
+                        .json(&json!({ "prompt": query }))
+                        .send()
+                        .await;
 
-                if let Intent::Agent(cmd) = intent {
+                    if let Ok(resp) = response {
+                        if let Ok(data) = resp.json::<serde_json::Value>().await {
+                            let simulation = data["simulation"].as_str().unwrap_or("").to_string();
+                            if !simulation.is_empty() && simulation.contains("Ответ:") {
+                                let _ = app.emit("agent-log", json!({"type": "success", "message": "Simulation Complete (0.3s)."}));
+                                let tts = state.tts_engine.lock().await;
+                                let _ = tts.speak(&simulation).await;
+                                return Ok(simulation);
+                            }
+                        }
+                    }
+                    
+                    // FALLBACK: Deep Academic Analysis
+                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🧠 Deep Academic Analysis..."}));
+                    let response = client.post("http://127.0.0.1:11435/logic/academic")
+                        .json(&json!({"subject": "Scientific Intelligence", "prompt": query}))
+                        .send()
+                        .await;
+
+                    if let Ok(resp) = response {
+                        if let Ok(data) = resp.json::<serde_json::Value>().await {
+                            let solution = data["solution"].as_str().unwrap_or("Не удалось получить решение.").to_string();
+                            let tts = state.tts_engine.lock().await;
+                            let _ = tts.speak(&solution).await;
+                            return Ok(solution);
+                        }
+                    }
+                }
+                Intent::Unknown => {
+                    // FAST SIMULATION ROUTE: Use Python Cortex for sub-second planning for unknown intents
+                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🧠 Routing to Fast Simulation Cortex..."}));
+                    let client = reqwest::Client::new();
+                    let response = client.post("http://127.0.0.1:11435/logic/simulate")
+                        .json(&json!({ "prompt": message }))
+                        .send()
+                        .await;
+
+                    if let Ok(resp) = response {
+                        if let Ok(data) = resp.json::<serde_json::Value>().await {
+                            let simulation = data["simulation"].as_str().unwrap_or("").to_string();
+                            if !simulation.is_empty() && simulation.contains("Ответ:") {
+                                let _ = app.emit("agent-log", json!({"type": "success", "message": "Simulation Complete (0.3s)."}));
+                                let tts = state.tts_engine.lock().await;
+                                let _ = tts.speak(&simulation).await;
+                                return Ok(simulation);
+                            }
+                        }
+                    }
+                }
+                Intent::Agent(cmd) => {
                     if let Some(agent_win) = app.get_webview_window("agent") {
                         let _ = agent_win.show();
                         let _ = agent_win.set_focus();
                     }
                     let _ = app.emit("agent-log", json!({"type": "info", "message": format!("🚀 Starting Autonomous Task: {}", cmd)}));
-                    
-                    // LEVEL 5 AI: Hand off to Autonomous Agent Core
                     let agent = state.agent_core.lock().await;
-                    // We spawn this to not block the main command handler? 
-                    // Turi commands are async, but long running tasks should probably be spawned if we want the command to return.
-                    // However, start_task is async. If we await it, the frontend waits for the return.
-                    // For "Fire and Forget" behavior (so UI doesn't freeze waiting for full task):
-                    let app_handle = app.clone();
-                    let cmd_clone = cmd.clone();
-                    let agent_core = state.agent_core.clone(); // Arc<Mutex<AgentCore>> in AppState? Check AppState definition.
-                    
-                    // Actually, let's keep it simple first. Await it.
-                    // If the user wants async, they get a loading spinner. But the agent emits events, so it's fine.
-                    // Wait! start_task runs a loop. If we await it, the initial 'chat_with_ai' call never returns until task is done.
-                    // This is acceptable for now given the UI design (it shows logs).
                     agent.start_task(&app, cmd.clone()).await;
-                    
                     return Ok("Task completed.".to_string());
-                } else if let Some((cmd, target)) = intent_to_command(&intent) {
-                    // NEW: Handle Transformation
-                    if cmd == "transform" {
-                        let _ = app.emit("set_persona_form", target.clone());
-                        let response = if target == "human" { "Трансформация в человека." } else { "Возвращаюсь в космическую форму." };
-                        let tts = state.tts_engine.lock().await;
-                        let _ = tts.speak(response).await;
-                        return Ok(response.to_string());
-                    }
+                }
+                _ => {
+                    if let Some((cmd, target)) = intent_to_command(&intent) {
+                        if cmd == "transform" {
+                            let _ = app.emit("set_persona_form", target.clone());
+                            let response = if target == "human" { "Трансформация в человека." } else { "Возвращаюсь в космическую форму." };
+                            let tts = state.tts_engine.lock().await;
+                            let _ = tts.speak(response).await;
+                            return Ok(response.to_string());
+                        }
 
-                    if let Ok(msg) = command_executor::execute(&cmd, &target).await {
-                        let mut learning_engine = state.learning_engine.lock().await;
-                        learning_engine.learn_command(message.clone(), cmd.clone(), target.clone()).await;
-                        let tts = state.tts_engine.lock().await;
-                        let _ = tts.speak(&msg).await;
-                        return Ok(msg);
+                        if let Ok(msg) = command_executor::execute(&cmd, &target).await {
+                            let mut learning_engine = state.learning_engine.lock().await;
+                            learning_engine.learn_command(message.clone(), cmd.clone(), target.clone()).await;
+                            let tts = state.tts_engine.lock().await;
+                            let _ = tts.speak(&msg).await;
+                            return Ok(msg);
+                        }
                     }
                 }
             }
@@ -524,9 +651,44 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                 continue;
             },
             "wait" => {
-                let ms = target.parse::<u64>().unwrap_or(2000);
-                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
-                continue;
+                if let Ok(ms) = target.parse::<u64>() {
+                    tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                }
+            },
+            "analyze_image" => {
+                let _ = app.emit("agent-log", json!({"type": "info", "message": "🔭 Visual Cortex: Analyzing image..."}));
+                let client = reqwest::Client::new();
+                
+                // Read image file as bytes
+                if let Ok(image_bytes) = std::fs::read(&target) {
+                    let form = reqwest::multipart::Form::new()
+                        .part("image", reqwest::multipart::Part::bytes(image_bytes).file_name("image.png"));
+
+                    let response = client.post("http://127.0.0.1:11435/vision/analyze")
+                        .multipart(form)
+                        .send()
+                        .await;
+
+                    match response {
+                        Ok(resp) => {
+                            if let Ok(data) = resp.json::<serde_json::Value>().await {
+                                let analysis = data["analysis"].as_str().unwrap_or("No analysis result.").to_string();
+                                let confidence = data["confidence"].as_f64().unwrap_or(0.0);
+                                
+                                let log_msg = format!("Vision Result: {} (Conf: {:.2})", analysis, confidence);
+                                let _ = app.emit("agent-log", json!({"type": "success", "message": log_msg}));
+                                
+                                // Feed result back into the loop as inner_message to continue task
+                                inner_message = format!("I analyzed the image. Result: {}. Continue the task.", analysis);
+                            }
+                        }
+                        Err(_) => {
+                            let _ = app.emit("agent-log", json!({"type": "error", "message": "Vision Cortex is not responding."}));
+                        }
+                    }
+                } else {
+                    let _ = app.emit("agent-log", json!({"type": "error", "message": format!("File not found or inaccessible: {}", target)}));
+                }
             },
             "type" => {
                 let _ = app.emit("agent-log", json!({"type": "info", "message": format!("Typing: {}", target)}));
@@ -584,6 +746,18 @@ async fn get_os_dom(window_title: Option<String>, _app: tauri::AppHandle) -> Res
     }
 }
 
+#[tauri::command]
+async fn execute_agent_command(command: String, app: tauri::AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let agent = state.agent_core.clone();
+    let agent_lock = agent.lock().await;
+    
+    // Start the autonomous task loop
+    agent_lock.start_task(&app, command).await;
+    
+    Ok("Task Dispatch Initialized.".to_string())
+}
+
 
 #[tauri::command]
 async fn update_persona(skin: String, app_handle: tauri::AppHandle) -> Result<(), String> {
@@ -603,6 +777,21 @@ async fn update_persona(skin: String, app_handle: tauri::AppHandle) -> Result<()
 #[tauri::command]
 async fn get_process_dom() -> Result<process_dom::SystemSnapshot, String> {
     process_dom::get_system_snapshot()
+}
+
+#[tauri::command]
+async fn kill_process_command(pid: u32) -> Result<String, String> {
+    system_commands::kill_process(pid)
+}
+
+#[tauri::command]
+async fn suspend_process_command(pid: u32) -> Result<String, String> {
+    system_commands::suspend_process(pid)
+}
+
+#[tauri::command]
+async fn resume_process_command(pid: u32) -> Result<String, String> {
+    system_commands::resume_process(pid)
 }
 
 #[tauri::command]
@@ -655,12 +844,22 @@ fn main() {
 
             let app_handle_clone = app_handle.clone();
             let monarch_db_clone = monarch_db.clone();
+            
+            // DISK MIGRATION: Prioritize D: drive per user request
+            let custom_data_dir = std::path::PathBuf::from("D:/Projects/Monarch-AI/data");
+            if !custom_data_dir.exists() {
+                let _ = std::fs::create_dir_all(&custom_data_dir);
+            }
+            
             let (ai_manager, local_ai) = tauri::async_runtime::block_on(async move {
                 let ai_manager = AiManager::new(&app_handle_clone, monarch_db_clone).await;
-                let app_data_dir = app_handle_clone.path().app_data_dir().unwrap_or_else(|_| {
-                    std::env::current_dir().unwrap_or_default()
-                });
-                let db_path = app_data_dir.join("monarch_v2.redb");
+                let db_path = if custom_data_dir.exists() {
+                    custom_data_dir.join("monarch_v2.redb")
+                } else {
+                    app_handle_clone.path().app_data_dir().unwrap_or_else(|_| {
+                        std::env::current_dir().unwrap_or_default()
+                    }).join("monarch_v2.redb")
+                };
                 let local_ai = local_ai::LocalAI::new(db_path);
                 (ai_manager, local_ai)
             });
@@ -674,9 +873,11 @@ fn main() {
 
             let local_ai = std::sync::Arc::new(tokio::sync::Mutex::new(local_ai));
             let memory_system = std::sync::Arc::new(memory::MemorySystem::new(monarch_db.db()));
-            let agent_core = std::sync::Arc::new(tokio::sync::Mutex::new(agent_core::AgentCore::new(local_ai.clone(), memory_system)));
+            let python_bridge = std::sync::Arc::new(python_bridge::PythonBridge::new());
+            let agent_core = std::sync::Arc::new(tokio::sync::Mutex::new(agent_core::AgentCore::new(local_ai.clone(), memory_system, python_bridge.clone())));
 
             let _app_handle_clone = app_handle.clone();
+            
             app.manage(AppState {
                 ai_manager: tokio::sync::Mutex::new(ai_manager),
                 tts_engine: tokio::sync::Mutex::new(tts_engine),
@@ -686,6 +887,7 @@ fn main() {
                 is_speaking: tokio::sync::Mutex::new(false),
                 agent_core: agent_core,
                 db: monarch_db,
+                python_bridge: python_bridge,
             });
 
             // Auto-load models in background with retry logic and Process Manager
@@ -733,7 +935,10 @@ fn main() {
             set_volume_command, mute_volume_command, switch_desktop_command,
             scan_apps_command, launch_app_command, open_website_command,
             get_os_dom, get_process_dom, restart_as_admin_command, agent_click, agent_type, activate_work_mode, ask_neural_cortex,
-            oracle::save_knowledge, oracle::atlas_query_knowledge_final, oracle::delete_knowledge, oracle::update_knowledge, update_persona
+            execute_agent_command,
+            kill_process_command, suspend_process_command, resume_process_command,
+            oracle::save_knowledge, oracle::atlas_query_knowledge_final, oracle::delete_knowledge, oracle::update_knowledge, update_persona,
+            python_generate_code, python_compose_message, python_think, start_python_ai_service
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

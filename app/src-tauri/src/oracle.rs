@@ -2,7 +2,6 @@ use tauri::{command, AppHandle, Manager};
 use serde_json::{json, Value};
 use crate::AppState;
 use crate::db_util::{KNOWLEDGE_TABLE};
-use redb::ReadableTable;
 
 #[command]
 pub async fn save_knowledge(category: String, content: String, source: Option<String>, app_handle: AppHandle) -> Result<(), String> {

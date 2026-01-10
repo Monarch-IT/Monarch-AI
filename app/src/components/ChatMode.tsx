@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Trash2, Volume2, ArrowLeft, Brain, MessageCircle } from 'lucide-react';
+import { Send, Trash2, Volume2, ArrowLeft } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 
 

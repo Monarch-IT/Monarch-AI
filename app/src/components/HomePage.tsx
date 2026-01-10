@@ -9,6 +9,7 @@ import { HandTracker } from './HandTracker';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { KnowledgeManager } from './KnowledgeManager';
+import { BlackHoleHead } from './Three/BlackHoleHead';
 
 
 export function HomePage() {
@@ -19,6 +20,7 @@ export function HomePage() {
     const [transcript, setTranscript] = useState('');
     const [sessionActive, setSessionActive] = useState(false);
     const [isTtsSpeaking, setIsTtsSpeaking] = useState(false);
+    const [form, setForm] = useState<'cosmic' | 'expanding' | 'morphing' | 'human'>('cosmic');
 
     const sessionTimerRef = useRef<number | null>(null);
     const recognition = useRef<any>(null);
@@ -140,13 +142,16 @@ export function HomePage() {
         startSessionTimer();
 
         try {
-            // This 'phantom' call mirrors ChatMode.tsx exactly, 
-            // ensuring the command engine processes it fully and executes it.
-            const response = await invoke<string>('chat_with_ai', {
+            const response = await invoke<any>('chat_with_ai', {
                 message: cleanCommand,
                 context: null
             });
-            console.log("🦾 Execution Status:", response);
+            console.log("🦾 AI Intelligence Match:", response);
+
+            // If the AI has a verbal response (converational answer, math result, etc), speak it.
+            if (response && response.response) {
+                invoke('system_speak', { text: response.response, voice: null });
+            }
         } catch (error) {
             console.error("❌ Phantom Command Failed:", error);
         }
@@ -156,20 +161,25 @@ export function HomePage() {
     // Auto-morph if transcript includes "human form"
     useEffect(() => {
         const text = transcript.toLowerCase();
-        if (text.includes('человеческую форму') || text.includes('human form') || text.includes('прими человеческую форму')) {
-            setForm('human');
+        if (text.includes('человеческую форму') || text.includes('человеческий облик') || text.includes('стань человеком')) {
+            if (form === 'human') return;
+            setForm('expanding');
+
+            // Sequence: Expanding (1s) -> Morphing (1s) -> Human
+            setTimeout(() => setForm('morphing'), 1000);
             setTimeout(() => {
-                invoke('system_speak', { text: 'Трансформация завершена. Монарх в человеческом обличии к вашим услугам.', voice: null });
-            }, 1000);
+                setForm('human');
+                invoke('system_speak', { text: 'Трансформация завершена. Монарх к вашим услугам, сэр.', voice: null });
+            }, 2000);
         }
-        if (text.includes('космическую форму') || text.includes('cosmic form') || text.includes('вернись в обычную форму')) {
+        if (text.includes('обычный облик') || text.includes('космическую форму') || text.includes('вернись в шар') || text.includes('вернись в норму')) {
             setForm('cosmic');
+            invoke('system_speak', { text: 'Возвращаюсь в исходное состояние. Жду ваших указаний.', voice: null });
         }
-    }, [transcript]);
+    }, [transcript, form]);
 
     const handleGesture = (gesture: string) => {
         if (gesture === 'OPEN_PALM') {
-            // V2 Logic: Open Palm -> Only Start Mic (Listening), DO NOT Wake AI Logic
             if (!isListening) {
                 try {
                     recognition.current.start();
@@ -177,9 +187,22 @@ export function HomePage() {
                 } catch (e) { console.error(e); }
             }
             setIsExpanded(true);
+
+            // SPECIAL INTERACTION: Wave detection (Open Palm + Movement) -> Not easy with simple classifier, 
+            // but we can simulate it if gesture is held for a bit or triggered.
+            // Let's assume user waves when they show palm.
+            if (form === 'human') {
+                const hour = new Date().getHours();
+                const greeting = hour < 12 ? "Доброе утро, сэр" : hour < 18 ? "И вам привет, сэр" : "Добрый вечер, сэр";
+                invoke('system_speak', { text: greeting, voice: null });
+            }
         } else if (gesture === 'CLOSED_FIST') {
             if (isListening) handleToggle();
             setIsExpanded(false);
+
+            if (form === 'human' && handPos && Math.sqrt(Math.pow(handPos.x - 0.5, 2) + Math.pow(handPos.y - 0.5, 2)) < 0.2) {
+                invoke('system_speak', { text: "Вы что-то хотите? Я готов помочь.", voice: null });
+            }
         }
     };
 
@@ -242,17 +265,26 @@ export function HomePage() {
                         <pointLight position={[10, 10, 10]} intensity={1} color="#a78bfa" />
 
                         <CrownParticles
-                            count={2000}
+                            count={4000}
                             radius={4}
                             handPos={handPos}
                             isExpanded={isExpanded}
+                            mode={form} // Pass form to control particle behavior
+                        />
+
+                        <BlackHoleHead
+                            isActive={form === 'human'}
+                            isMorphing={form === 'morphing'}
+                            handPos={handPos}
+                            isSpeaking={isTtsSpeaking}
                         />
 
                         <MicButton3D
                             isListening={isListening}
                             isActive={isAwake}
-                            isExpanded={isExpanded}
+                            isExpanded={isExpanded || form === 'expanding'}
                             handPos={handPos}
+                            form={form} // Control sphere behavior during transform
                             onClick={handleToggle}
                         />
 

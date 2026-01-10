@@ -11,7 +11,7 @@ interface MicButton3DProps {
     onClick: () => void;
 }
 
-export const MicButton3D = ({ isListening, isActive, isExpanded = false, handPos, onClick }: MicButton3DProps) => {
+export const MicButton3D = ({ isListening, isActive, isExpanded = false, handPos, form = 'cosmic', onClick }: MicButton3DProps & { form?: string }) => {
     const groupRef = useRef<THREE.Group>(null!);
     const holeRef = useRef<THREE.Mesh>(null!);
     const diskRef = useRef<THREE.Points>(null!);
@@ -81,26 +81,40 @@ export const MicButton3D = ({ isListening, isActive, isExpanded = false, handPos
             gravityForce = THREE.MathUtils.clamp(1.0 + (0.5 - dist) * 4.0, 1.0, 3.0);
         }
 
-        // 1. EVENT HORIZON DYNAMICS (Refraction & Stability)
-        if (holeRef.current) {
-            // Remove size pulsing entirely for stability
-            holeRef.current.scale.setScalar(1.0);
+        // --- TRANSFORMATION DYNAMICS ---
+        const isExpanding = form === 'expanding';
+        const isMorphing = form === 'morphing';
+        const isHuman = form === 'human';
 
-            // Dynamic Material Refraction (Distort & Speed)
+        let targetScale = 1.0;
+        let targetOpacity = 1.0;
+
+        if (isExpanding) {
+            targetScale = 12.0; // Huge expansion to match Head's start
+            targetOpacity = 0.9;
+        } else if (isMorphing) {
+            targetScale = 8.0;   // Shrinking as Head takes over
+            targetOpacity = 0.5; // Shared volume
+        } else if (isHuman) {
+            targetScale = 0.001; // Core absorbed
+            targetOpacity = 0.0;
+        }
+
+        groupRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.06);
+
+        // 1. EVENT HORIZON DYNAMICS
+        if (holeRef.current) {
             const material = holeRef.current.material as any;
             if (material) {
-                // At IDLE (gravityForce = 1.0), distort ~0.2, speed ~1.0
-                // At proximity (gravityForce = 3.0), distort ~1.0, speed ~4.0
-                // listening speed boost
-                const listeningBoost = isListening ? 2.0 : 0.0;
+                material.opacity = THREE.MathUtils.lerp(material.opacity, targetOpacity, 0.1);
 
-                const targetDistort = 0.2 + (gravityForce - 1.0) * 0.4;
+                const listeningBoost = (isListening || isExpanding) ? 2.0 : 0.0;
+                const targetDistort = 0.2 + (gravityForce - 1.0) * 0.4 + (isExpanding ? 2.0 : 0);
                 const targetSpeed = 1.0 + (gravityForce - 1.0) * 1.5 + listeningBoost;
 
-                material.distort = THREE.MathUtils.lerp(material.distort, targetDistort, 0.1);
-                material.speed = THREE.MathUtils.lerp(material.speed, targetSpeed, 0.1);
+                material.distort = THREE.MathUtils.lerp(material.distort, targetDistort, 0.05);
+                material.speed = THREE.MathUtils.lerp(material.speed, targetSpeed, 0.05);
             }
-
             holeRef.current.rotation.y = t * 0.15 * gravityForce;
         }
 

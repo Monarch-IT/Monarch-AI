@@ -155,7 +155,7 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
             match parts.get(0) {
                 Some(&"kill") => {
                     if let Some(name) = parts.get(1) {
-                        system_commands::kill_process(name)
+                        system_commands::kill_process_by_name(name)
                     } else {
                         Err("Не указано имя процесса".to_string())
                     }
@@ -202,6 +202,9 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
         }
         "search" => {
             system_commands::search_web(target)
+        }
+        "telegram_send" => {
+            system_commands::telegram_send_message(target)
         }
         "office" => {
             // Format: "word|name" or "excel|name" or "ppt|name"

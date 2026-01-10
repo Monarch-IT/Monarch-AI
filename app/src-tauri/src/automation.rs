@@ -63,7 +63,7 @@ impl Automation {
         m
     }
 
-    pub fn open_app_and_wait(app_name: &str, window_title: &str) -> Result<String, String> {
+    pub fn open_app_and_wait(app_name: &str, _window_title: &str) -> Result<String, String> {
         Self::open_app(app_name)?;
         
         // MOCKED: uiautomation removed for Pure Rust stability

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use crate::db_util::{EPISODES_TABLE};
-use redb::ReadableTable;
 use std::sync::Arc;
 use redb::Database;
 

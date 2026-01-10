@@ -1,9 +1,0 @@
-In file included from test_no_sdk.cpp:1:
-In file included from D:\ProgrammingC++\2022\Community\VC\Tools\MSVC\14.44.35207\include\iostream:8:
-D:\ProgrammingC++\2022\Community\VC\Tools\MSVC\14.44.35207\include\yvals_core.h(908,1): error: static_assert failed "error STL1000: Unexpected compiler version, expected Clang 19.0.0 or newer."
-_EMIT_STL_ERROR(STL1000, "Unexpected compiler version, expected Clang 19.0.0 or newer.");
-^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-D:\ProgrammingC++\2022\Community\VC\Tools\MSVC\14.44.35207\include\yvals_core.h(534,44): note: expanded from macro '_EMIT_STL_ERROR'
-#define _EMIT_STL_ERROR(NUMBER, MESSAGE)   static_assert(false, "error " #NUMBER ": " MESSAGE)
-                                           ^             ~~~~~
-1 error generated.
