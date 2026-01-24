@@ -1,8 +1,10 @@
 import { HomePage } from './components/HomePage';
 import { AgentMonitor } from './components/AgentMonitor';
+import { StartupMenu } from './components/StartupMenu';
 import { AlertTriangle } from 'lucide-react';
 import { Component, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 
 // Error Boundary Component
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean, error: Error | null, errorInfo: ErrorInfo | null }> {
@@ -49,18 +51,52 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 
 function App() {
   const [currentWindow, setCurrentWindow] = useState('main');
+  const [appMode, setAppMode] = useState<'startup' | 'normal' | 'phantom'>('startup');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const win = params.get('window');
     if (win) {
       setCurrentWindow(win);
+      setAppMode('normal'); // Monitors always count as "normal" window
     }
   }, []);
 
+  const handleModeSelect = (mode: 'normal' | 'phantom') => {
+    setAppMode(mode);
+    if (mode === 'phantom') {
+      document.body.classList.add('phantom-mode');
+      invoke('set_window_visibility', { visible: false });
+    } else {
+      document.body.classList.remove('phantom-mode');
+      invoke('set_window_visibility', { visible: true });
+    }
+  };
+
+  const handleReturnToStartup = () => {
+    setAppMode('startup');
+    document.body.classList.remove('phantom-mode');
+    invoke('set_window_visibility', { visible: true });
+  };
+
+  if (appMode === 'startup' && currentWindow === 'main') {
+    return (
+      <ErrorBoundary>
+        <StartupMenu onSelectMode={handleModeSelect} />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
-      {currentWindow === 'agent' ? <AgentMonitor /> : <HomePage />}
+      {currentWindow === 'agent' ? (
+        <AgentMonitor />
+      ) : (
+        <HomePage
+          phantomMode={appMode === 'phantom'}
+          onReturnToStartup={handleReturnToStartup}
+        />
+      )}
     </ErrorBoundary>
   );
 }

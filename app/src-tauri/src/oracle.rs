@@ -42,6 +42,7 @@ pub async fn internal_query_knowledge(query: &str, app_handle: &AppHandle) -> Re
     
     let mut results = Vec::new();
     let query_lower = query.to_lowercase();
+    let query_words: Vec<&str> = query_lower.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).collect();
     
     let range = table.range::<u64>(..).map_err(|e| e.to_string())?;
     for item in range {
@@ -50,7 +51,30 @@ pub async fn internal_query_knowledge(query: &str, app_handle: &AppHandle) -> Re
                 let content = val.get("content").and_then(|v| v.as_str()).unwrap_or_default().to_lowercase();
                 let category = val.get("category").and_then(|v| v.as_str()).unwrap_or_default().to_lowercase();
                 
-                if content.contains(&query_lower) || category.contains(&query_lower) {
+                // Flexible Match:
+                // 1. Straight contains
+                let mut matched = content.contains(&query_lower) || category.contains(&query_lower);
+                
+                // 2. Query contains category or parts of it
+                if !matched {
+                    if query_lower.contains(&category) || query_lower.contains(&content) {
+                        matched = true;
+                    }
+                }
+
+                // 3. Keyword overlap (for Russian grammar endings)
+                if !matched {
+                    for word in &query_words {
+                        if word.len() > 3 {
+                            if content.contains(word) || category.contains(word) {
+                                matched = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                
+                if matched {
                     results.push(val);
                 }
             }

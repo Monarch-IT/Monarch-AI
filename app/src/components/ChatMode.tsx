@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Trash2, Volume2, ArrowLeft } from 'lucide-react';
+import { Send, Trash2, Volume2, ArrowLeft, Image as ImageIcon, X, Globe, Zap } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 
 
@@ -7,6 +7,7 @@ interface Message {
     role: 'user' | 'assistant';
     content: string;
     imageUrl?: string;
+    isGenerating?: boolean;
 }
 
 interface ChatModeProps {
@@ -17,7 +18,10 @@ export function ChatMode({ onBack }: ChatModeProps) {
     const [input, setInput] = useState('');
     const [messages, setMessages] = useState<Message[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [status, setStatus] = useState<string | null>(null);
+    const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Auto-scroll to bottom
     useEffect(() => {
@@ -27,12 +31,15 @@ export function ChatMode({ onBack }: ChatModeProps) {
     }, [messages]);
 
     const handleSend = async () => {
-        if (!input.trim() || isLoading) return;
+        if ((!input.trim() && !selectedImage) || isLoading) return;
 
         const userMsg = input;
+        const currentImage = selectedImage;
         setInput('');
-        setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
+        setSelectedImage(null);
+        setMessages(prev => [...prev, { role: 'user', content: userMsg, imageUrl: currentImage || undefined }]);
         setIsLoading(true);
+        setStatus("Thinking...");
 
         try {
             // Build context from last 3 exchanges (6 messages)
@@ -46,7 +53,54 @@ export function ChatMode({ onBack }: ChatModeProps) {
                 context: context || null
             });
 
-            const aiMessage: Message = { role: 'assistant', content: response as string };
+            // SANITIZATION: Hyper-Aggressive Zero-Noise filtration
+            let finalContent = response as string;
+            let aiImageUrl: string | undefined = undefined;
+
+            // 1. Try to extract valid JSON blocks (non-greedy)
+            const jsonBlocks = finalContent.match(/\{[\s\S]*?\}/g);
+            if (jsonBlocks && jsonBlocks.length > 0) {
+                try {
+                    // Take the last block as it likely contains the final conclusion
+                    const lastBlock = jsonBlocks[jsonBlocks.length - 1];
+                    const parsed = JSON.parse(lastBlock);
+                    if (parsed.response) {
+                        finalContent = parsed.response;
+                        if (parsed.image_url) aiImageUrl = parsed.image_url;
+                        if (parsed.url) aiImageUrl = parsed.url;
+                    } else if (parsed.results) {
+                        finalContent = parsed.results;
+                    }
+                } catch (e) {
+                    console.warn("Soft-parse failed, falling back to aggressive cleanup");
+                }
+            }
+
+            // 2. ABSOLUTE CLEANUP: Remove any remaining tech noise
+            finalContent = finalContent
+                .replace(/\{"thought":.*?"response":"/g, '')
+                .replace(/\{"thought":.*?,"response":"/g, '')
+                .replace(/\{"thought":.*?,"action":.*?,"response":"/g, '')
+                .replace(/","action":.*?\}/g, '')
+                .replace(/","target":.*?\}/g, '')
+                .replace(/\{[\s\S]*?\}/g, '') // Remove ANY remaining JSON blocks
+                .replace(/<\|end_of_text\|>/g, '')
+                .replace(/<\|end_of_answer\|>/g, '')
+                .replace(/```json/g, '')
+                .replace(/```/g, '')
+                .replace(/Thought:/gi, '')
+                .replace(/Action:/gi, '')
+                .replace(/AI Response:/gi, '')
+                .trim();
+
+            // If the cleanup left an empty string, show the original but warn
+            if (!finalContent && response) finalContent = response as string;
+
+            const aiMessage: Message = {
+                role: 'assistant',
+                content: finalContent,
+                imageUrl: aiImageUrl
+            };
             setMessages(prev => [...prev, aiMessage]);
         } catch (error) {
             console.error('AI Error:', error);
@@ -134,10 +188,16 @@ export function ChatMode({ onBack }: ChatModeProps) {
                     {isLoading && (
                         <div className="flex justify-start">
                             <div className="bg-gray-800/80 backdrop-blur-sm border border-white/10 rounded-2xl px-5 py-4">
-                                <div className="flex space-x-2">
-                                    <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce" />
-                                    <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce delay-100" />
-                                    <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce delay-200" />
+                                <div className="flex flex-col gap-2">
+                                    <div className="flex items-center gap-2 text-purple-400 text-xs font-bold uppercase tracking-widest mb-1">
+                                        {status?.includes("Search") ? <Globe className="w-3 h-3 animate-pulse" /> : <Zap className="w-3 h-3 animate-pulse" />}
+                                        {status || "Thinking"}
+                                    </div>
+                                    <div className="flex space-x-2">
+                                        <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce" />
+                                        <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce delay-100" />
+                                        <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce delay-200" />
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -146,8 +206,40 @@ export function ChatMode({ onBack }: ChatModeProps) {
             </div>
 
             {/* Input Area */}
-            <div className="border-t border-white/10 backdrop-blur-xl bg-black/80 p-4 pb-6 shrink-0">
+            <div className="border-t border-white/10 backdrop-blur-xl bg-black/80 p-4 pb-6 shrink-0 space-y-4">
+                {selectedImage && (
+                    <div className="max-w-4xl mx-auto relative group inline-block">
+                        <img src={selectedImage} className="h-20 w-20 object-cover rounded-lg border border-purple-500/50" />
+                        <button
+                            onClick={() => setSelectedImage(null)}
+                            className="absolute -top-2 -right-2 bg-red-500 rounded-full p-1 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                            <X className="w-3 h-3 text-white" />
+                        </button>
+                    </div>
+                )}
                 <div className="max-w-4xl mx-auto flex gap-3">
+                    <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                                const reader = new FileReader();
+                                reader.onload = (e) => setSelectedImage(e.target?.result as string);
+                                reader.readAsDataURL(file);
+                            }
+                        }}
+                        className="hidden"
+                        accept="image/*"
+                    />
+                    <button
+                        onClick={() => fileInputRef.current?.click()}
+                        className="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all text-gray-400 hover:text-white"
+                        title="Добавить изображение"
+                    >
+                        <ImageIcon className="w-5 h-5" />
+                    </button>
                     <input
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
@@ -158,7 +250,7 @@ export function ChatMode({ onBack }: ChatModeProps) {
                     />
                     <button
                         onClick={handleSend}
-                        disabled={!input.trim() || isLoading}
+                        disabled={(!input.trim() && !selectedImage) || isLoading}
                         className="bg-purple-600 hover:bg-purple-500 disabled:bg-gray-800 disabled:text-gray-600 text-white rounded-xl p-3 transition-colors shadow-lg shadow-purple-900/20"
                     >
                         <Send className="w-5 h-5" />

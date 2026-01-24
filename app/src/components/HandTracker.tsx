@@ -1,20 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import Webcam from 'react-webcam';
+import { invoke } from '@tauri-apps/api/core';
 
 interface HandTrackerProps {
     onGesture: (gesture: string) => void;
-    onHandMove?: (x: number, y: number) => void;
+    onHandMove?: (x: number, y: number, proximity: number) => void;
     visible: boolean;
+    mouseControl?: boolean;
 }
 
-export const HandTracker = ({ onGesture, onHandMove, visible }: HandTrackerProps) => {
+export const HandTracker = ({ onGesture, onHandMove, visible, mouseControl = false }: HandTrackerProps) => {
     const webcamRef = useRef<Webcam>(null);
     const handLandmarkerRef = useRef<HandLandmarker | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
     const [hasCameraError, setHasCameraError] = useState(false);
     const [cameraErrorMessage, setCameraErrorMessage] = useState('');
     const lastGestureTime = useRef(0);
+    const screenRes = useRef<{ w: number, h: number } | null>(null);
+    const lastX = useRef(0);
+    const sweepStartTime = useRef(0);
+
+    useEffect(() => {
+        invoke<[number, number]>('get_screen_resolution').then(([w, h]) => {
+            screenRes.current = { w, h };
+        });
+    }, []);
 
     useEffect(() => {
         const loadLandmarker = async () => {
@@ -43,8 +54,17 @@ export const HandTracker = ({ onGesture, onHandMove, visible }: HandTrackerProps
 
     useEffect(() => {
         let animationFrameId: number;
+        let lastTime = 0;
+        const TARGET_FPS = 30;
+        const FPS_INTERVAL = 1000 / TARGET_FPS;
 
-        const predict = () => {
+        const predict = (timestamp: number) => {
+            if (timestamp - lastTime < FPS_INTERVAL) {
+                animationFrameId = requestAnimationFrame(predict);
+                return;
+            }
+            lastTime = timestamp;
+
             if (
                 handLandmarkerRef.current &&
                 webcamRef.current &&
@@ -54,53 +74,71 @@ export const HandTracker = ({ onGesture, onHandMove, visible }: HandTrackerProps
                 const video = webcamRef.current.video;
                 const now = Date.now();
 
-                // Detect hands
                 const results = handLandmarkerRef.current.detectForVideo(video, now);
 
                 if (results.landmarks.length > 0) {
-                    // AIM-To-Primary: Pick the "largest" hand (closest to camera)
-                    // Heuristic: Distance between Wrist (0) and Middle Finger MCP (9)
                     let bestHand = results.landmarks[0];
-                    let maxScale = 0;
+                    let maxScaleSq = 0;
 
                     for (const hand of results.landmarks) {
-                        // Calculate scale (distance in normalized coords)
                         const dx = hand[9].x - hand[0].x;
                         const dy = hand[9].y - hand[0].y;
-                        const scale = Math.sqrt(dx * dx + dy * dy);
-
-                        if (scale > maxScale) {
-                            maxScale = scale;
+                        const scaleSq = dx * dx + dy * dy;
+                        if (scaleSq > maxScaleSq) {
+                            maxScaleSq = scaleSq;
                             bestHand = hand;
                         }
                     }
 
-                    // Use the best hand
                     const lm = bestHand;
-
-                    // --- POSITION TRACKING ---
-                    // Flip X for mirror effect
                     const normalizedX = 1 - lm[9].x;
                     const normalizedY = lm[9].y;
+                    const proximity = maxScaleSq;
 
-                    if (onHandMove) {
-                        onHandMove(normalizedX, normalizedY);
+                    if (onHandMove) onHandMove(normalizedX, normalizedY, proximity);
+
+                    // --- MOUSE CONTROL ---
+                    if (mouseControl && screenRes.current) {
+                        const screenX = Math.round(normalizedX * screenRes.current.w);
+                        const screenY = Math.round(normalizedY * screenRes.current.h);
+                        invoke('mouse_move', { x: screenX, y: screenY });
+
+                        // Pinch Detection (Index tip to Thumb tip)
+                        const dx = lm[8].x - lm[4].x;
+                        const dy = lm[8].y - lm[4].y;
+                        const pinDistSq = dx * dx + dy * dy;
+                        if (pinDistSq < 0.002) { // Threshold for pinch
+                            const now = Date.now();
+                            if (now - lastGestureTime.current > 300) {
+                                invoke('mouse_click', { button: 'left' });
+                                onGesture('PINCH');
+                                lastGestureTime.current = now;
+                            }
+                        }
+
+                        // Sweep Detection
+                        const dx_sweep = normalizedX - lastX.current;
+                        if (Math.abs(dx_sweep) > 0.15) { // Rapid movement
+                            invoke('window_switch');
+                            onGesture('SWEEP');
+                            lastGestureTime.current = Date.now();
+                        }
+                        lastX.current = normalizedX;
                     }
 
                     // --- GESTURE RECOGNITION ---
-                    const isFingersExtended =
-                        lm[8].y < lm[5].y && // Index
-                        lm[12].y < lm[9].y && // Middle
-                        lm[16].y < lm[13].y && // Ring
-                        lm[20].y < lm[17].y;  // Pinky
-
                     const currentTime = Date.now();
-                    if (currentTime - lastGestureTime.current > 1000) {
+                    if (currentTime - lastGestureTime.current > 500) {
+                        const isFingersExtended =
+                            lm[8].y < lm[5].y &&
+                            lm[12].y < lm[9].y &&
+                            lm[16].y < lm[13].y &&
+                            lm[20].y < lm[17].y;
+
                         if (isFingersExtended) {
                             onGesture('OPEN_PALM');
                             lastGestureTime.current = currentTime;
                         } else {
-                            // Check for Fist
                             const isFist =
                                 lm[8].y > lm[6].y &&
                                 lm[12].y > lm[10].y &&
@@ -119,7 +157,7 @@ export const HandTracker = ({ onGesture, onHandMove, visible }: HandTrackerProps
         };
 
         if (isLoaded) {
-            predict();
+            animationFrameId = requestAnimationFrame(predict);
         }
 
         return () => {

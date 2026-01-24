@@ -46,7 +46,7 @@
                 "maximized": true,
                 "fullscreen": false,
                 "decorations": true,
-                "transparent": false,
+                "transparent": true,
                 "alwaysOnTop": false,
                 "center": true
             },

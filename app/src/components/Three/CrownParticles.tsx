@@ -6,6 +6,7 @@ interface CrownParticlesProps {
     count?: number;
     radius?: number;
     handPos?: { x: number, y: number } | null;
+    proximity?: number;
     isExpanded?: boolean;
 }
 
@@ -13,6 +14,7 @@ export const CrownParticles = ({
     count = 4000,
     radius = 4,
     handPos,
+    proximity = 0.05,
     isExpanded = false,
     mode = 'cosmic'
 }: CrownParticlesProps & { mode?: string }) => {
@@ -103,13 +105,19 @@ export const CrownParticles = ({
         if (!points.current) return;
 
         const isHuman = mode === 'human';
+        const isExpanding = mode === 'expanding';
 
         // Expansion & Placement Logic
-        const targetScale = isHuman ? 0.45 : (isExpanded ? 3.0 : 1.0);
+        // proximity is maxScaleSq (square distance between nodes 0 and 9)
+        // Typically range is 0.01 (far) to 0.15 (very close)
+        const proximityBoost = isExpanded ? THREE.MathUtils.clamp(proximity * 60, 0, 8.0) : 0;
+        const targetScale = isHuman ? 0.45 : (isExpanded ? 3.0 + proximityBoost : 1.0);
         const targetY = isHuman ? 1.65 : 0; // Sits perfectly on top of r=1.5 head
 
-        points.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08);
-        points.current.position.y = THREE.MathUtils.lerp(points.current.position.y, targetY, 0.08);
+        // Smoothing: using a lower lerp factor (0.05-0.1) at 60-120fps produces buttery motion
+        const lerpSpeed = isExpanded ? 0.12 : 0.08;
+        points.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), lerpSpeed);
+        points.current.position.y = THREE.MathUtils.lerp(points.current.position.y, targetY, lerpSpeed);
 
         // Rotation Animation
         points.current.rotation.y += 0.002 + (isExpanded ? 0.01 : 0);

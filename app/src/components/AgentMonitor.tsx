@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Terminal, Activity, Zap, Layers, ChevronRight, ChevronDown, Sparkles, Box } from 'lucide-react';
+import { Terminal, Activity, Zap, Layers, ChevronRight, ChevronDown, Sparkles, Box, Trash2 } from 'lucide-react';
 
 interface ProcessNode {
     pid: number;
@@ -114,7 +114,7 @@ export const AgentMonitor: React.FC = () => {
     }, [logs]);
 
     const addLog = (type: LogEntry['type'], message: string) => {
-        setLogs(prev => [...prev.slice(-30), { // Reduced buffer for RAM
+        setLogs(prev => [...prev.slice(-100), { // Extended buffer for history
             type,
             message,
             time: new Date().toLocaleTimeString('en-US', { hour12: false })
@@ -162,13 +162,18 @@ export const AgentMonitor: React.FC = () => {
             const snapshot: any = await invoke('get_process_dom');
             const tree = buildTree(snapshot.processes);
             setSystemState({ ...snapshot, processes: tree });
-            if (!systemState) addLog('success', "Kernel Interface Established.");
         } catch (e) {
             addLog('error', `Kernel Scan Error: ${e}`);
         } finally {
             setIsScanning(false);
         }
     };
+
+    useEffect(() => {
+        if (systemState && logs.length === 0) {
+            addLog('success', "Kernel Interface Established.");
+        }
+    }, [systemState]);
 
     const handleCommandSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -218,7 +223,7 @@ export const AgentMonitor: React.FC = () => {
     }, []);
 
     return (
-        <div className="h-screen w-full bg-[#050508] text-white font-outfit overflow-hidden relative">
+        <div className="h-screen w-full bg-black/40 backdrop-blur-2xl text-white font-outfit overflow-hidden relative">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,_rgba(88,28,135,0.1),_transparent)]" />
 
             <div className="h-full flex flex-col relative z-10 border border-white/5 m-4 rounded-2xl overflow-hidden bg-black/40 backdrop-blur-3xl shadow-2xl">
@@ -261,9 +266,9 @@ export const AgentMonitor: React.FC = () => {
                 </header>
 
                 {/* Grid */}
-                <div className="flex-1 grid grid-cols-12 overflow-hidden overflow-hidden">
+                <div className="flex-1 grid grid-cols-12 overflow-hidden min-h-0">
                     {/* Left: Process Tree */}
-                    <section className="col-span-8 flex flex-col border-r border-white/5 bg-black/20">
+                    <section className="col-span-8 flex flex-col border-r border-white/5 bg-black/20 min-h-0">
                         <div className="px-6 py-4 flex items-center justify-between border-b border-white/5">
                             <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
                                 <Layers className="w-4 h-4 text-purple-400" /> Kernel Process Matrix
@@ -288,7 +293,7 @@ export const AgentMonitor: React.FC = () => {
                     </section>
 
                     {/* Right: Thought & Logs */}
-                    <section className="col-span-4 flex flex-col bg-white/[0.01]">
+                    <section className="col-span-4 flex flex-col bg-white/[0.01] min-h-0">
                         {/* reasoning */}
                         <div className="p-6 border-b border-white/5">
                             <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2 mb-4">
@@ -310,18 +315,32 @@ export const AgentMonitor: React.FC = () => {
 
                         {/* logs */}
                         <div className="flex-1 flex flex-col overflow-hidden">
-                            <div className="px-6 py-4 border-b border-white/5 flex items-center gap-2">
-                                <Terminal className="w-4 h-4 text-gray-500" />
-                                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Command Buffer</span>
+                            <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                    <Terminal className="w-4 h-4 text-gray-500" />
+                                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Command Buffer</span>
+                                </div>
+                                <button
+                                    onClick={() => setLogs([])}
+                                    className="p-1 hover:bg-white/5 rounded text-gray-600 hover:text-red-400 transition-colors"
+                                    title="Clear Logs"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                             </div>
-                            <div className="flex-1 overflow-y-auto p-6 font-mono text-[10px] space-y-3 custom-scrollbar">
+                            <div className="flex-1 overflow-y-auto p-6 font-mono text-[10px] space-y-3 custom-scrollbar relative">
+                                {/* Scanline effect */}
+                                <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.1)_50%),linear-gradient(90deg,rgba(255,0,0,0.03),rgba(0,255,0,0.01),rgba(0,0,255,0.03))] z-10 bg-[length:100%_2px,3px_100%]" />
+
                                 {logs.map((log, i) => (
-                                    <div key={i} className={`flex gap-3 group animate-in slide-in-from-left-2 duration-300`}>
-                                        <span className="text-gray-600 shrink-0 font-bold">[{log.time}]</span>
-                                        <span className={`flex-1 break-words ${log.type === 'error' ? 'text-red-400' :
-                                            log.type === 'success' ? 'text-emerald-400' :
-                                                log.type === 'thought' ? 'text-purple-400 italic' :
-                                                    'text-gray-400'
+                                    <div key={i} className={`flex gap-3 group animate-in slide-in-from-left-2 duration-300 relative z-20`}>
+                                        <span className="text-gray-600 shrink-0 font-bold opacity-50 group-hover:opacity-100 transition-opacity">[{log.time}]</span>
+                                        <span className={`flex-1 break-words ${log.type === 'error' ? 'text-red-400 drop-shadow-[0_0_5px_rgba(248,113,113,0.5)]' :
+                                            log.type === 'success' ? 'text-emerald-400 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)] font-bold' :
+                                                log.type === 'thought' ? 'text-purple-400 italic bg-purple-500/5 px-2 py-0.5 rounded border border-purple-500/10' :
+                                                    log.type === 'info' ? 'text-blue-400 drop-shadow-[0_0_5px_rgba(96,165,250,0.3)]' :
+                                                        log.type === 'system' ? 'text-amber-500/80 font-bold tracking-tighter' :
+                                                            'text-gray-400'
                                             }`}>
                                             {log.message}
                                         </span>
@@ -362,4 +381,3 @@ export const AgentMonitor: React.FC = () => {
         </div>
     );
 };
-

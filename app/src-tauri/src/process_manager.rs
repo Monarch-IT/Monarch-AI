@@ -61,18 +61,4 @@ impl ProcessManager {
             Err("Ollama executable not found in common locations. Please install Ollama or launch manually.".to_string())
         }
     }
-
-    pub fn launch_neural_cortex() {
-         std::thread::spawn(|| {
-            // Check if server is already running (simple check by port or just try launch)
-            // For now, simple launch.
-            let script_path = "d:/Projects/Monarch-AI/neural_engine/server.py";
-            
-            #[cfg(target_os = "windows")]
-            let _ = Command::new("python")
-                .arg(script_path)
-                .creation_flags(0x08000000) // CREATE_NO_WINDOW
-                .spawn();
-        });
-    }
 }

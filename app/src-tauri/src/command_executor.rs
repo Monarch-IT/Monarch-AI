@@ -11,6 +11,9 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
             commands::open_url(target);
             Ok(format!("Открываю URL: {}", target))
         }
+        "terminal_command" => {
+            system_commands::execute_powershell(target)
+        }
 
         "system_control" => {
             match target {
@@ -204,7 +207,14 @@ pub async fn execute(command: &str, target: &str) -> Result<String, String> {
             system_commands::search_web(target)
         }
         "telegram_send" => {
-            system_commands::telegram_send_message(target)
+            let parts: Vec<&str> = target.split('|').collect();
+            if parts.len() >= 2 {
+                let contact = parts[0];
+                let text = parts[1..].join("|");
+                system_commands::telegram_send_message(contact, &text)
+            } else {
+                system_commands::telegram_send_message("Selected", target)
+            }
         }
         "office" => {
             // Format: "word|name" or "excel|name" or "ppt|name"

@@ -839,26 +839,35 @@ pub fn open_powerpoint() -> Result<String, String> {
 }
 
 /// Отправка сообщения в Telegram через UI-автоматизацию
-pub fn telegram_send_message(message: &str) -> Result<String, String> {
+pub fn telegram_send_message(contact: &str, message: &str) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        // Strategy: Focus Telegram window (Store or Desktop), then SendKeys
+        // Robust Strategy: Focus -> Esc (Clear state) -> Search Contact -> Select -> Message -> Send
+        let contact_safe = contact.replace("\"", "'").replace("{", "{{").replace("}", "}}");
+        let message_safe = message.replace("\"", "'").replace("{", "{{").replace("}", "}}");
+        
         let script = format!(
             r#"
             $wshell = New-Object -ComObject wscript.shell;
-            $tg = Get-Process | Where-Object {{ $_.ProcessName -like '*Telegram*' -or $_.MainWindowTitle -like '*Telegram*' }} | Select-Object -First 1;
+            $tg = Get-Process | Where-Object {{ $_.ProcessName -like '*Telegram*' -or $_.MainWindowTitle -like '*Telegram*' }} | Sort-Object -Property MainWindowHandle -Descending | Select-Object -First 1;
             if ($tg) {{
                 $wshell.AppActivate($tg.Id);
-                Start-Sleep -Milliseconds 600;
+                Start-Sleep -Milliseconds 500;
+                $wshell.SendKeys("{{ESC}}"); Start-Sleep -Milliseconds 200;
+                $wshell.SendKeys("{{ESC}}"); Start-Sleep -Milliseconds 400;
                 $wshell.SendKeys("{}");
-                Start-Sleep -Milliseconds 150;
+                Start-Sleep -Milliseconds 1500;
+                $wshell.SendKeys("{{ENTER}}");
+                Start-Sleep -Milliseconds 800;
+                $wshell.SendKeys("{}");
+                Start-Sleep -Milliseconds 400;
                 $wshell.SendKeys("{{ENTER}}");
                 "Success"
             }} else {{
                 "NotFound"
             }}
             "#,
-            message.replace("\"", "'").replace("{", "{{").replace("}", "}}")
+            contact_safe, message_safe
         );
 
         let output = StdCommand::new("powershell")
@@ -869,12 +878,32 @@ pub fn telegram_send_message(message: &str) -> Result<String, String> {
 
         let result = String::from_utf8_lossy(&output.stdout).trim().to_string();
         if result == "Success" {
-            Ok(format!("Сообщение отправлено в Telegram: {}", message))
+            Ok(format!("Сообщение отправлено {} в Telegram: {}", contact, message))
         } else {
             let _ = launch_app("Telegram");
-            Err("Telegram не найден или не активен. Я запустил его, попробуйте снова через секунду.".to_string())
+            Err("Telegram не найден. Я запустил его, попробуйте снова через несколько секунд.".to_string())
         }
     }
     #[cfg(not(target_os = "windows"))]
     Err("Telegram automation is only available on Windows".to_string())
+}
+
+/// Выполнение произвольной команды PowerShell
+pub fn execute_powershell(command: &str) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = StdCommand::new("powershell")
+            .args(&["-NoProfile", "-Command", command])
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| format!("PowerShell execution failed: {}", e))?;
+
+        if output.status.success() {
+            Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+        } else {
+            Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("PowerShell is only available on Windows".to_string())
 }

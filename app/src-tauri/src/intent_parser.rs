@@ -55,6 +55,7 @@ pub enum Intent {
     Agent(String), // New: Agent command intent
     Transform(String), // New: Transform command (human/cosmic)
     Academic(String), // New: Scientific/Academic queries
+    GenerateImage(String), // New: Instant image generation
     Unknown,
 }
 
@@ -219,11 +220,17 @@ impl IntentParser {
         let input_lower = input_str.as_str();
 
         // QUICK MATH CHECK (Absolute Priority)
-        let math_keywords = vec!["сколько", "посчитай", "реши", "ответ"];
+        let math_keywords = vec!["сколько", "посчитай", "реши", "ответ", "факториал", "корень", "степень"];
         let has_math_op = input_lower.chars().any(|c| "+-*/^=".contains(c));
         
         if has_math_op || Self::matches_any(input_lower, &math_keywords) {
              return Intent::Academic(input_lower.to_string());
+        }
+
+        // QUICK IMAGE CHECK
+        let draw_keywords = vec!["нарисуй", "сгенерируй", "изобрази", "начерти", "картинка", "изображение", "рисунок", "draw", "generate image"];
+        if Self::fuzzy_match(input_lower, &draw_keywords) {
+            return Intent::GenerateImage(input_lower.to_string());
         }
 
         // PRIORITY 1: Check for explicit agent commands FIRST
@@ -718,6 +725,7 @@ pub fn intent_to_command(intent: &Intent) -> Option<(String, String)> {
 
         &Intent::Agent(ref cmd) => Some(("agent_command".to_string(), cmd.clone())),
         &Intent::Academic(ref query) => Some(("academic_solve".to_string(), query.clone())),
+        &Intent::GenerateImage(ref prompt) => Some(("generate_image".to_string(), prompt.clone())),
         &Intent::Telegram(ref msg) => Some(("telegram_send".to_string(), msg.clone())),
         &Intent::Chat(_) => None,
         &Intent::Unknown => None,

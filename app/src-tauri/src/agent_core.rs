@@ -24,6 +24,7 @@ pub struct AgentCore {
     python_bridge: Arc<crate::python_bridge::PythonBridge>,
     current_goal: Arc<Mutex<String>>,
     plan: Arc<Mutex<Vec<String>>>,
+    cached_knowledge: Arc<Mutex<Option<(String, String)>>>, // (goal, knowledge_str)
 }
 
 impl AgentCore {
@@ -35,6 +36,7 @@ impl AgentCore {
             python_bridge,
             current_goal: Arc::new(Mutex::new(String::new())),
             plan: Arc::new(Mutex::new(Vec::new())),
+            cached_knowledge: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -55,6 +57,31 @@ impl AgentCore {
     async fn transition(&self, new_state: AgentState) {
         let mut state = self.state.lock().await;
         *state = new_state;
+    }
+
+    async fn fetch_fresh_knowledge(&self, goal: &str, app: &tauri::AppHandle, mut cache: tokio::sync::MutexGuard<'_, Option<(String, String)>>) -> String {
+        let mut ctx = String::from("RELEVANT KNOWLEDGE:\n");
+        let goal_lower = goal.to_lowercase();
+        let mut found_any = false;
+        
+        if let Ok(results) = crate::oracle::internal_query_knowledge(&goal_lower, app).await {
+             for entry in results {
+                 if let Some(content) = entry.get("content").and_then(|v| v.as_str()) {
+                     let category = entry.get("category").and_then(|v| v.as_str()).unwrap_or("General");
+                     println!("🧠 KNOWLEDGE MATCH ({}): {}", category, content);
+                     let _ = app.emit("agent-log", json!({"type": "info", "message": format!("🧠 Найдено знание ({}): {}", category, content)}));
+                     ctx.push_str(&format!("- [{}] {}\n", category, content));
+                     found_any = true;
+                 }
+             }
+        }
+
+        if !found_any {
+            ctx.push_str("- No specific personal knowledge found for this request.\n");
+        }
+        
+        *cache = Some((goal.to_string(), ctx.clone()));
+        ctx
     }
 
     async fn run_cycle(&self, app: &tauri::AppHandle) {
@@ -79,12 +106,11 @@ impl AgentCore {
                     let vision_context = {
                         let vision = VisionEngine::new();
                         if let Ok(tree) = vision.get_desktop_tree() {
-                             let json_tree = serde_json::to_string(&tree).unwrap_or_default();
-                             // Simple truncation for now, can be smarter later
-                             if json_tree.len() > 5000 {
-                                 format!("{} ... [truncated]", &json_tree[0..5000])
+                             let json_str = serde_json::to_string(&tree).unwrap_or_else(|_| "[]".to_string());
+                             if json_str.len() > 8000 {
+                                 format!("{}... [TRUNCATED]", &json_str[..8000])
                              } else {
-                                 json_tree
+                                 json_str
                              }
                         } else {
                             "Failed to capture screen state.".to_string()
@@ -92,38 +118,28 @@ impl AgentCore {
                     };
 
                     let goal = self.current_goal.lock().await.clone();
-                    // 2. KNOWLEDGE RETRIEVAL (Level 6 Context)
+                    // 2. KNOWLEDGE RETRIEVAL (Level 6 Context with Caching)
                     let knowledge_context = {
-                        let mut ctx = String::from("RELEVANT KNOWLEDGE:\n");
-                        
-                        // Query knowledge_base for keywords related to the goal
-                        let goal_lower = goal.to_lowercase();
-                        // For simplicity, we search for broad matches. In future, use Vector Search.
-                        let mut found_any = false;
-                        
-                        // We use the same DB as main app
-                        if let Ok(results) = crate::oracle::internal_query_knowledge(&goal_lower, app).await {
-                             for entry in results {
-                                 if let Some(content) = entry.get("content").and_then(|v| v.as_str()) {
-                                     ctx.push_str(&format!("- {}\n", content));
-                                     found_any = true;
-                                 }
-                             }
+                        let mut cache = self.cached_knowledge.lock().await;
+                        if let Some((cached_goal, cached_str)) = &*cache {
+                            if cached_goal == &goal {
+                                println!("🧠 KNOWLEDGE CACHE HIT");
+                                cached_str.clone()
+                            } else {
+                                self.fetch_fresh_knowledge(&goal, app, cache).await
+                            }
+                        } else {
+                            self.fetch_fresh_knowledge(&goal, app, cache).await
                         }
-
-                        if !found_any {
-                            ctx.push_str("- No specific personal knowledge found for this request.\n");
-                        }
-                        ctx
                     };
 
-                    let full_context = format!("GOAL: {}\n\n{}\n\nLAST ACTIONS:\n{}\n\nCURRENT UI STATE:\n{}", goal, knowledge_context, context_log, vision_context);
+                    let full_context = format!("GOAL: {}\n\n{}\n\nLAST ACTIONS:\n{}\n\nUI TREE:\n{}", goal, knowledge_context, context_log, vision_context);
                     
                     self.transition(AgentState::Planning).await;
                     
                     // 3. PLAN / DECIDE
                     let mut ai = self.ai.lock().await;
-                    match ai.ask(app, "What is the next step to achieve the goal?", Some(&full_context)).await {
+                    match ai.ask(app, "Next step?", Some(&full_context)).await {
                         Ok(response) => {
                              let action = response.action.unwrap_or("done".to_string());
                              let target = response.target.unwrap_or_default();
@@ -201,6 +217,40 @@ impl AgentCore {
                                          Err(e) => {
                                              context_log.push_str(&format!("Action: python_message -> Failed: {}\n", e));
                                              let _ = app.emit("agent-log", json!({"type": "error", "message": format!("Python Brain Error: {}", e)}));
+                                         }
+                                     }
+                                 },
+                                 "telegram_message" => {
+                                     let parts: Vec<&str> = target.split('|').collect();
+                                     if parts.len() >= 2 {
+                                         let contact = parts[0];
+                                         let text = parts[1..].join("|"); // Support pipes in message
+                                         let _ = app.emit("agent-log", json!({"type": "info", "message": format!("Sending TG to {}: {}", contact, text)}));
+                                         match crate::system_commands::telegram_send_message(contact, &text) {
+                                             Ok(msg) => {
+                                                 context_log.push_str(&format!("Action: telegram_message -> Success: {}\n", msg));
+                                                 let _ = app.emit("agent-log", json!({"type": "success", "message": "Telegram message sent"})).unwrap_or_default();
+                                             },
+                                             Err(e) => {
+                                                 context_log.push_str(&format!("Action: telegram_message -> Failed: {}\n", e));
+                                                 let _ = app.emit("agent-log", json!({"type": "error", "message": format!("Telegram Error: {}", e)})).unwrap_or_default();
+                                             }
+                                         }
+                                     } else {
+                                         context_log.push_str("Action: telegram_message -> Failed: Missing | separator\n");
+                                     }
+                                 },
+                                 "python_expert" => {
+                                     let _ = app.emit("agent-log", json!({"type": "info", "message": "Consulting OS Expert..."}));
+                                     let goal = self.current_goal.lock().await.clone();
+                                     match self.python_bridge.analyze(&target, &goal).await {
+                                         Ok(res) => {
+                                             context_log.push_str(&format!("Action: python_expert -> Advice: {}\n", res.response));
+                                             let _ = app.emit("agent-log", json!({"type": "success", "message": "Expert Advice Received"}));
+                                         },
+                                         Err(e) => {
+                                             context_log.push_str(&format!("Action: python_expert -> Failed: {}\n", e));
+                                             let _ = app.emit("agent-log", json!({"type": "error", "message": format!("Expert consultation failed: {}", e)}));
                                          }
                                      }
                                  },

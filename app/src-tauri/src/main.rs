@@ -10,6 +10,7 @@ mod system_commands;
 mod command_executor;
 mod learning_engine;
 mod intent_parser;
+mod mouse_control;
 mod vision_engine;
 mod process_manager;
 mod memory;
@@ -388,7 +389,7 @@ fn is_admin() -> bool {
 }
 
 #[tauri::command]
-async fn chat_with_ai(message: String, initial_context: Option<String>, app: tauri::AppHandle) -> Result<String, String> {
+async fn chat_with_ai(message: String, context: Option<String>, app: tauri::AppHandle) -> Result<String, String> {
     let state = app.state::<AppState>();
     use crate::intent_parser::{IntentParser, Intent, intent_to_command};
     println!("📥 Incoming Message: '{}'", message);
@@ -421,7 +422,7 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
         }
     }
 
-    let mut context = initial_context;
+    let mut context_val = context;
     let mut last_response = String::new();
     let mut steps_count = 0;
     let mut inner_message = String::new();
@@ -467,59 +468,48 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                     }
                 }
                 Intent::Academic(query) => {
-                    // FAST SIMULATION ROUTE: Use Python Cortex for sub-second planning
-                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🧠 Routing to Fast Simulation Cortex..."}));
+                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🧠 Analyzing Query (Fast Neural Path)..."}));
                     let client = reqwest::Client::new();
-                    let response = client.post("http://127.0.0.1:11435/logic/simulate")
+                    let response = client.post("http://127.0.0.1:8765/think")
                         .json(&json!({ "prompt": query }))
                         .send()
                         .await;
 
                     if let Ok(resp) = response {
                         if let Ok(data) = resp.json::<serde_json::Value>().await {
-                            let simulation = data["simulation"].as_str().unwrap_or("").to_string();
-                            if !simulation.is_empty() && simulation.contains("Ответ:") {
-                                let _ = app.emit("agent-log", json!({"type": "success", "message": "Simulation Complete (0.3s)."}));
+                            let ai_response = data["response"].as_str().unwrap_or("").to_string();
+                            if !ai_response.is_empty() {
+                                let _ = app.emit("agent-log", json!({"type": "success", "message": "Instant Intelligence Activated."}));
                                 let tts = state.tts_engine.lock().await;
-                                let _ = tts.speak(&simulation).await;
-                                return Ok(simulation);
+                                let _ = tts.speak(&ai_response).await;
+                                return Ok(ai_response);
                             }
                         }
                     }
-                    
-                    // FALLBACK: Deep Academic Analysis
-                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🧠 Deep Academic Analysis..."}));
-                    let response = client.post("http://127.0.0.1:11435/logic/academic")
-                        .json(&json!({"subject": "Scientific Intelligence", "prompt": query}))
-                        .send()
-                        .await;
-
-                    if let Ok(resp) = response {
-                        if let Ok(data) = resp.json::<serde_json::Value>().await {
-                            let solution = data["solution"].as_str().unwrap_or("Не удалось получить решение.").to_string();
-                            let tts = state.tts_engine.lock().await;
-                            let _ = tts.speak(&solution).await;
-                            return Ok(solution);
-                        }
-                    }
                 }
-                Intent::Unknown => {
-                    // FAST SIMULATION ROUTE: Use Python Cortex for sub-second planning for unknown intents
-                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🧠 Routing to Fast Simulation Cortex..."}));
+                Intent::GenerateImage(prompt) => {
+                    let _ = app.emit("agent-log", json!({"type": "info", "message": "🎨 Visual Cortex: Instant Generation..."}));
                     let client = reqwest::Client::new();
-                    let response = client.post("http://127.0.0.1:11435/logic/simulate")
-                        .json(&json!({ "prompt": message }))
+                    let response = client.post("http://127.0.0.1:8765/think")
+                        .json(&json!({ "prompt": prompt }))
                         .send()
                         .await;
 
                     if let Ok(resp) = response {
                         if let Ok(data) = resp.json::<serde_json::Value>().await {
-                            let simulation = data["simulation"].as_str().unwrap_or("").to_string();
-                            if !simulation.is_empty() && simulation.contains("Ответ:") {
-                                let _ = app.emit("agent-log", json!({"type": "success", "message": "Simulation Complete (0.3s)."}));
+                            let ai_response = data["response"].as_str().unwrap_or("").to_string();
+                            let image_url = data["url"].as_str().unwrap_or("").to_string();
+                            
+                            if !image_url.is_empty() {
+                                let _ = app.emit("agent-log", json!({"type": "success", "message": "Image Generated Successfully."}));
                                 let tts = state.tts_engine.lock().await;
-                                let _ = tts.speak(&simulation).await;
-                                return Ok(simulation);
+                                let _ = tts.speak(&ai_response).await;
+                                
+                                // Format for frontend to detect image
+                                return Ok(json!({
+                                    "response": ai_response,
+                                    "image_url": image_url
+                                }).to_string());
                             }
                         }
                     }
@@ -532,7 +522,10 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                     let _ = app.emit("agent-log", json!({"type": "info", "message": format!("🚀 Starting Autonomous Task: {}", cmd)}));
                     let agent = state.agent_core.lock().await;
                     agent.start_task(&app, cmd.clone()).await;
-                    return Ok("Task completed.".to_string());
+                    return Ok("Задача завершена.".to_string());
+                }
+                Intent::Unknown => {
+                    // LLM Fallback (will continue to loop)
                 }
                 _ => {
                     if let Some((cmd, target)) = intent_to_command(&intent) {
@@ -558,11 +551,9 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
 
         let current_msg = if steps_count == 1 && !inner_message.is_empty() { &inner_message } else { &message };
 
-        // AI Thinking
-        println!("🤖 AI Thinking (Step {})...", steps_count);
         let ai_response = {
             let mut local_ai = state.local_ai.lock().await;
-            local_ai.ask(&app, current_msg, context.as_deref()).await?
+            local_ai.ask(&app, current_msg, context_val.as_deref()).await?
         };
 
         let response_text = ai_response.response.clone();
@@ -624,7 +615,7 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                         json_str
                     };
 
-                    context = Some(format!("Action 'get_dom' executed. Visible UI:\n{}", truncated_json));
+                    context_val = Some(format!("Action 'get_dom' executed. Visible UI:\n{}", truncated_json));
                     continue; 
                 }
             },
@@ -637,11 +628,11 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                 if let Ok(resp) = client.get(search_url).send().await {
                     if let Ok(text) = resp.text().await {
                         let snippet = text.chars().take(2000).collect::<String>();
-                        context = Some(format!("Web Search Results for {}: {}", query, snippet));
+                context_val = Some(format!("Web Search Results for {}: {}", query, snippet));
                         continue;
                     }
                 }
-                context = Some(format!("Could not find info for {}", query));
+                context_val = Some(format!("Could not find info for {}", query));
                 continue;
             },
             "programming" | "lab_work" | "social_auto" => {
@@ -698,13 +689,13 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                 // Or better, check if the previous thought implied sending.
                 // But the user prompt example had explicit "Click Send" step or "Enter".
                 // Let's add a rule: if text contains "\n", press enter? No, explicit is better.
-                context = Some(format!("Typed text: '{}'", target));
+                context_val = Some(format!("Typed text: '{}'", target));
                 continue;
             },
             "press_key" => {
                  if target.to_lowercase() == "enter" {
                      crate::input_simulation::InputSimulator::press_enter();
-                     context = Some("Pressed Enter".to_string());
+                     context_val = Some("Pressed Enter".to_string());
                  }
                  continue;
             },
@@ -717,18 +708,46 @@ async fn chat_with_ai(message: String, initial_context: Option<String>, app: tau
                 
                 match result {
                     Ok(_) => {
-                        context = Some(format!("Clicked on element '{}'", target));
+                        context_val = Some(format!("Clicked on element '{}'", target));
                     }
                     Err(e) => {
                          let _ = app.emit("agent-log", json!({"type": "error", "message": format!("Click failed: {}", e)}));
-                         context = Some(format!("Failed to click '{}': {}", target, e));
+                         context_val = Some(format!("Failed to click '{}': {}", target, e));
                     }
                 }
                 continue;
             },
+            "python_expert" => {
+                let _ = app.emit("agent-log", json!({"type": "info", "message": format!("🧠 Consulting Python Neural Brain: {}", target)}));
+                let client = reqwest::Client::new();
+                let response = client.post("http://127.0.0.1:8765/think")
+                    .json(&json!({ "prompt": target }))
+                    .send()
+                    .await;
+
+                if let Ok(resp) = response {
+                    if let Ok(data) = resp.json::<serde_json::Value>().await {
+                        let result = data["response"].as_str().unwrap_or("No result").to_string();
+                        let logs = format!("Python Result: {}", result);
+                        let _ = app.emit("agent-log", json!({"type": "success", "message": logs}));
+                        context_val = Some(format!("Neural Analysis Result: {}. Base your final answer on this.", result));
+                        continue;
+                    }
+                }
+                context_val = Some("Python Neural Brain did not respond.".to_string());
+                continue;
+            },
             _ => {
-                let _ = command_executor::execute(&action, &target).await;
-                context = Some(format!("Action '{}' with target '{}' executed successfully. Proceed to next step.", action, target));
+                match command_executor::execute(&action, &target).await {
+                    Ok(msg) => {
+                        context_val = Some(format!("Action executed: {}. Info: {}", action, msg));
+                        continue;
+                    }
+                    Err(e) => {
+                        context_val = Some(format!("Action failed: {}. Error: {}", action, e));
+                        continue;
+                    }
+                }
             }
         }
         let _ = app.emit("agent-status", json!({"status": "idle"}));
@@ -822,6 +841,54 @@ async fn agent_type(automation_id: String, text: String, _app: tauri::AppHandle)
 }
 
 #[tauri::command]
+async fn take_screenshot() -> Result<String, String> {
+    use screenshots::Screen;
+    use base64::{Engine as _, engine::general_purpose};
+
+    let screens = Screen::all().map_err(|e| e.to_string())?;
+    if let Some(screen) = screens.first() {
+        let image = screen.capture().map_err(|e| e.to_string())?;
+        let mut buffer = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut buffer, screenshots::image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        let base64_image = general_purpose::STANDARD.encode(buffer.into_inner());
+        Ok(format!("data:image/png;base64,{}", base64_image))
+    } else {
+        Err("No screens found".to_string())
+    }
+}
+
+#[tauri::command]
+async fn set_fullscreen(window: tauri::Window, fullscreen: bool) -> Result<(), String> {
+    window.set_fullscreen(fullscreen).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_screen_resolution(window: tauri::Window) -> Result<(u32, u32), String> {
+    if let Some(monitor) = window.current_monitor().map_err(|e| e.to_string())? {
+        let size = monitor.size();
+        Ok((size.width, size.height))
+    } else {
+        Ok((1920, 1080)) // Fallback
+    }
+}
+
+#[tauri::command]
+async fn set_window_visibility(window: tauri::Window, visible: bool) -> Result<(), String> {
+    if visible {
+        window.set_decorations(true).map_err(|e| e.to_string())?;
+        window.set_always_on_top(false).map_err(|e| e.to_string())?;
+        window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+    } else {
+        // Phantom Mode: Window is visible but transparent and click-through
+        window.set_decorations(false).map_err(|e| e.to_string())?;
+        window.set_always_on_top(true).map_err(|e| e.to_string())?;
+        window.set_ignore_cursor_events(true).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn activate_work_mode(app_handle: tauri::AppHandle) -> Result<String, String> {
     if let Some(agent_win) = app_handle.get_webview_window("agent") {
         let _ = agent_win.show();
@@ -897,9 +964,11 @@ fn main() {
                 if let Err(e) = process_manager::ProcessManager::ensure_ollama_running() {
                      eprintln!("❌ Process Manager Error: {}", e);
                 }
-                process_manager::ProcessManager::launch_neural_cortex();
-
+                
                 let state = app_handle_bg.state::<AppState>();
+                if let Err(e) = state.python_bridge.start_service() {
+                    eprintln!("⚠️ Failed to start Python AI Service: {}", e);
+                }
                 let mut attempts = 0;
                 loop {
                     let mut local_ai = state.local_ai.lock().await;
@@ -934,11 +1003,11 @@ fn main() {
             create_file_command, delete_file_command, open_file_command,
             set_volume_command, mute_volume_command, switch_desktop_command,
             scan_apps_command, launch_app_command, open_website_command,
-            get_os_dom, get_process_dom, restart_as_admin_command, agent_click, agent_type, activate_work_mode, ask_neural_cortex,
-            execute_agent_command,
+            execute_agent_command, set_window_visibility, get_screen_resolution, set_fullscreen, take_screenshot,
             kill_process_command, suspend_process_command, resume_process_command,
             oracle::save_knowledge, oracle::atlas_query_knowledge_final, oracle::delete_knowledge, oracle::update_knowledge, update_persona,
-            python_generate_code, python_compose_message, python_think, start_python_ai_service
+            python_generate_code, python_compose_message, python_think, start_python_ai_service,
+            mouse_control::mouse_move, mouse_control::mouse_click, mouse_control::window_switch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -46,7 +46,8 @@ impl Automation {
         m.insert("settings", "ms-settings:");
         m.insert("spotify", "spotify");
         m.insert("discord", "discord");
-        m.insert("telegram", "telegram");
+        m.insert("telegram", "tg://");
+        m.insert("телеграм", "tg://");
         m.insert("steam", "steam");
         m.insert("vscode", "code");
         m.insert("visual studio code", "code");
@@ -60,6 +61,8 @@ impl Automation {
         m.insert("ютуб", "https://youtube.com");
         m.insert("гугл", "https://google.com");
         m.insert("гмейл", "https://gmail.com");
+        m.insert("гитхаб", "https://github.com");
+        m.insert("python", "python");
         m
     }
 
@@ -71,7 +74,25 @@ impl Automation {
     }
 
     pub fn focus_window(window_title: &str) -> Result<String, String> {
-        // MOCKED: uiautomation removed for Pure Rust stability
-        Ok(format!("Окно '{}' сфокусировано (MOCK).", window_title))
+        let script = format!(
+            r#"$title = '{}'; $wshell = New-Object -ComObject wscript.shell; 
+               $targets = Get-Process | Where-Object {{ $_.MainWindowTitle -like "*$title*" -or $_.ProcessName -like "*$title*" -or $_.MainWindowTitle -like "*Telegram*" }} | Sort-Object -Property MainWindowHandle -Descending;
+               $target = $targets | Select-Object -First 1;
+               if ($target) {{ $wshell.AppActivate($target.Id); 'Success' }} 
+               else {{ if ($wshell.AppActivate('Telegram Desktop')) {{ 'Success' }} elseif ($wshell.AppActivate($title)) {{ 'Success' }} else {{ throw 'NotFound' }} }}"#,
+            window_title
+        );
+
+        let output = Command::new("powershell")
+            .args(&["-Command", &script])
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| e.to_string())?;
+
+        if output.status.success() {
+            Ok(format!("Окно '{}' сфокусировано.", window_title))
+        } else {
+            Err(format!("Не удалось найти или сфокусировать окно '{}'.", window_title))
+        }
     }
 }

@@ -3,7 +3,6 @@
 use std::process::Command;
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
-use std::path::PathBuf;
 
 #[tauri::command]
 async fn launch_version(id: String, _app_handle: tauri::AppHandle) -> Result<(), String> {
