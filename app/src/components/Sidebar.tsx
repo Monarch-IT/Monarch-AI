@@ -1,57 +1,65 @@
 import React from 'react';
-import { Settings, MessageSquare, Mic, Compass, Home, Layers } from 'lucide-react';
+import { Settings, MessageSquare, Mic, Compass, Home, Layers, Camera, CameraOff } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 type SidebarProps = {
     currentMode: 'home' | 'chat' | 'oracle' | 'kernel';
     onModeChange: (mode: 'home' | 'chat' | 'oracle' | 'kernel') => void;
     onReturnToStartup: () => void;
+    cameraVisible: boolean;
+    onToggleCamera: () => void;
 };
 
-export function Sidebar({ currentMode, onModeChange, onReturnToStartup }: SidebarProps) {
+export function Sidebar({ currentMode, onModeChange, onReturnToStartup, cameraVisible, onToggleCamera }: SidebarProps) {
     return (
-        <div className="w-[72px] bg-black/60 backdrop-blur-3xl flex flex-col items-center py-6 space-y-4 border-l border-purple-500/20 z-[100]">
+        <div className="w-[60px] bg-black/40 backdrop-blur-2xl flex flex-col items-center py-6 space-y-3 border-l border-white/5 z-[100] transition-all duration-500">
             {/* Logo */}
             <div
-                className="w-12 h-12 bg-purple-600/20 rounded-[24px] flex items-center justify-center mb-4 hover:rounded-[16px] transition-all duration-300 cursor-pointer group border border-purple-500/30 shadow-[0_0_20px_rgba(168,85,247,0.2)]"
+                className="w-10 h-10 bg-gradient-to-br from-purple-600/30 to-blue-600/30 rounded-2xl flex items-center justify-center mb-6 hover:rounded-xl transition-all duration-500 cursor-pointer group border border-white/10 shadow-[0_0_20px_rgba(168,85,247,0.1)]"
                 onClick={() => onModeChange('home')}
             >
-                <div className="text-purple-400 font-bold text-xl group-hover:text-white transition-colors">M</div>
+                <div className="text-purple-400 font-bold text-lg group-hover:text-white transition-colors">M</div>
             </div>
-
-            <div className="w-8 h-[1px] bg-white/10 mx-auto mb-4" />
 
             {/* Mode icons */}
             <SidebarIcon
-                icon={<Home size={24} />}
-                tooltip="Home Core"
+                icon={<Home size={20} />}
+                tooltip="Home"
                 active={currentMode === 'home'}
                 onClick={() => onModeChange('home')}
             />
             <SidebarIcon
-                icon={<MessageSquare size={24} />}
-                tooltip="Neural Chat"
+                icon={<MessageSquare size={20} />}
+                tooltip="Chat"
                 active={currentMode === 'chat'}
                 onClick={() => onModeChange('chat')}
             />
             <SidebarIcon
-                icon={<Compass size={24} />}
-                tooltip="Knowledge Oracle"
+                icon={<Compass size={20} />}
+                tooltip="Oracle"
                 active={currentMode === 'oracle'}
                 onClick={() => onModeChange('oracle')}
             />
             <SidebarIcon
-                icon={<Layers size={24} />}
-                tooltip="System Kernel"
+                icon={<Layers size={20} />}
+                tooltip="Kernel"
                 active={currentMode === 'kernel'}
                 onClick={() => onModeChange('kernel')}
             />
-            <SidebarIcon icon={<Mic size={24} />} tooltip="Voice Command" />
 
-            <div className="mt-auto flex flex-col gap-4">
+            <div className="w-8 h-[1px] bg-white/5 my-2" />
+
+            <SidebarIcon
+                icon={cameraVisible ? <Camera size={20} /> : <CameraOff size={20} />}
+                tooltip={cameraVisible ? "Hide Camera" : "Show Camera"}
+                onClick={onToggleCamera}
+                active={cameraVisible}
+            />
+
+            <div className="mt-auto flex flex-col gap-3">
                 <SidebarIcon
-                    icon={<Settings size={24} />}
-                    tooltip="Monarch Singularity"
+                    icon={<Settings size={20} />}
+                    tooltip="Exit to Startup"
                     onClick={onReturnToStartup}
                 />
             </div>
@@ -68,19 +76,19 @@ type SidebarIconProps = {
 
 function SidebarIcon({ icon, tooltip, active, onClick }: SidebarIconProps) {
     return (
-        <div className="group relative flex items-center justify-center w-12 h-12 cursor-pointer" onClick={onClick}>
-            {active && <div className="absolute right-0 w-1 h-8 bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.8)] rounded-l-full" />}
+        <div className="group relative flex items-center justify-center w-10 h-10 cursor-pointer" onClick={onClick}>
+            {active && <div className="absolute right-0 w-[2px] h-6 bg-purple-500/80 shadow-[0_0_10px_rgba(168,85,247,0.5)] rounded-l-full" />}
             <div
                 className={cn(
-                    "w-12 h-12 rounded-[24px] flex items-center justify-center transition-all duration-300 group-hover:rounded-[18px] group-hover:bg-purple-500/20 group-hover:text-purple-300 border border-transparent",
-                    active ? "bg-purple-500 text-white rounded-[16px] border-purple-400/50 shadow-[0_0_15px_rgba(168,85,247,0.3)]" : "text-gray-500 bg-transparent"
+                    "w-10 h-10 rounded-2xl flex items-center justify-center transition-all duration-500 group-hover:rounded-xl group-hover:bg-purple-500/10 group-hover:text-purple-300 border border-transparent",
+                    active ? "bg-purple-500/20 text-white rounded-xl border-white/10 shadow-[0_0_15px_rgba(168,85,247,0.1)]" : "text-gray-500 bg-transparent"
                 )}
             >
                 {icon}
             </div>
 
             {/* Tooltip */}
-            <div className="absolute right-16 bg-black/90 border border-white/10 text-white text-[10px] uppercase font-bold tracking-widest px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50 shadow-2xl backdrop-blur-md">
+            <div className="absolute right-14 bg-black/95 border border-white/5 text-white text-[9px] uppercase font-medium tracking-widest px-3 py-1.5 rounded-xl opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none whitespace-nowrap z-50 shadow-2xl backdrop-blur-xl translate-x-2 group-hover:translate-x-0">
                 {tooltip}
             </div>
         </div>

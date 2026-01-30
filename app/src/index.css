@@ -11,8 +11,6 @@ All colors MUST be HSL.
     --background: 0 0% 0%;
     --foreground: 270 100% 95%;
 
-    background-color: #000000;
-
     --card: 270 20% 5%;
     --card-foreground: 270 100% 95%;
 
@@ -62,7 +60,8 @@ All colors MUST be HSL.
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background-color: transparent;
     overflow: hidden;
   }
 

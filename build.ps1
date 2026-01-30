@@ -5,7 +5,7 @@ Write-Host "Building Monarch-AI..." -ForegroundColor Cyan
 Write-Host "================================" -ForegroundColor Cyan
 
 # Paths
-$ProjectRoot = "D:\Projects\Monarch-AI"
+$ProjectRoot = "d:\Programmer\Projects\Monarch-AI"
 $BuildOutput = "$ProjectRoot\app\src-tauri\target\release"
 $TargetFolder = "$ProjectRoot\Start-UP-Monarch-AI"
 

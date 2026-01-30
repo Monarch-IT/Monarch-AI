@@ -11,7 +11,7 @@ interface CrownParticlesProps {
 }
 
 export const CrownParticles = ({
-    count = 4000,
+    count = 2500,
     radius = 4,
     handPos,
     proximity = 0.05,

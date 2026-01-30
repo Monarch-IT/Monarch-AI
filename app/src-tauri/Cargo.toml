@@ -11,10 +11,9 @@ edition = "2021"
 tauri-build = { version = "2.0.0", features = [] }
 
 [dependencies]
-tauri = { version = "2.0.0", features = [] }
+tauri = { version = "2.0.0", features = ["tray-icon", "image-png"] }
 tauri-plugin-shell = "2.0.0"
-# uiautomation removed for stability
-# windows removed for stability
+windows = { version = "0.52", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1.12.2"

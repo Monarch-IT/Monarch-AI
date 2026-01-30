@@ -1,0 +1,477 @@
+
+> app-temp@0.0.0 tauri
+> tauri dev
+
+     Running BeforeDevCommand (`npm run dev`)
+
+> app-temp@0.0.0 dev
+> vite --port 5190
+
+
+  [32m[1mVITE[22m v7.2.4[39m  [2mready in [0m[1m642[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5190[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+        Info Watching D:\Projects\Monarch-AI\app\src-tauri for changes...
+[1m[92m   Compiling[0m monarch-ai v1.0.0 (D:\Projects\Monarch-AI\app\src-tauri)
+[1m[96m    Building[0m [=======================> ] 589/591: monar...[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;9merror[E0583][0m[0m[1m[38;5;15m: file not found for module `agent_system`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:21:1[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m21[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mmod agent_system;[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;9m^^^^^^^^^^^^^^^^^[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m   [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mhelp[0m[0m: to create the module `agent_system`, create file "src\agent_system.rs" or "src\agent_system\mod.rs"[0m
+[0m   [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: if there is a `mod agent_system` elsewhere in the crate already, import it with `use crate::...` instead[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused imports: `Deserialize` and `Serialize`[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0msrc\db_util.rs:3:13[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m3[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse serde::{Serialize, Deserialize};[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m             [0m[0m[1m[38;5;11m^^^^^^^^^[0m[0m  [0m[0m[1m[38;5;11m^^^^^^^^^^^[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m  [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `WebviewWindow`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:30:22[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m30[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse tauri::{Manager, WebviewWindow, Emitter};[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                      [0m[0m[1m[38;5;11m^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `std::process::Command`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:31:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m31[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse std::process::Command;[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `KNOWLEDGE_TABLE`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:33:34[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m33[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse crate::db_util::{CHAT_TABLE, KNOWLEDGE_TABLE, SETTINGS_TABLE, LEARNED_TABLE};[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                                  [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `Value`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:36:24[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m36[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse serde_json::{json, Value};[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                        [0m[0m[1m[38;5;11m^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `crate::process_dom::SystemSnapshot`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:39:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m39[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse crate::process_dom::SystemSnapshot;[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `app_handle`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\agent_core.rs:161:34[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m161[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m...[0m[0m                   let app_handle = app.clone(); // Clone for closure if needed or just use reference[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                           [0m[0m[1m[38;5;11m^^^^^^^^^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_app_handle`[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: variable does not need to be mutable[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\agent_core.rs:123:29[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m123[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m                        let mut cache = self.cached_knowledge.lock().await;[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                             [0m[0m[1m[38;5;14m----[0m[0m[1m[38;5;11m^^^^^[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                             [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                             [0m[0m[1m[38;5;14mhelp: remove this `mut`[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: value assigned to `inner_message` is never read[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:675:33[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m675[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m...[0m[0m                   inner_message = format!("I analyzed the image. Result: {}. Continue the task.", analysis);[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                       [0m[0m[1m[38;5;11m^^^^^^^^^^^^^[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mhelp[0m[0m: maybe it is overwritten before being read?[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: variable does not need to be mutable[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:428:9[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m428[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    let mut last_response = String::new();[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;14m----[0m[0m[1m[38;5;11m^^^^^^^^^^^^^[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;14mhelp: remove this `mut`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `db`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:786:9[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m786[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    let db = state.db.db();[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;11m^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_db`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `output`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\system_commands.rs:294:13[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m294[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m        let output = StdCommand::new("powershell")[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m             [0m[0m[1m[38;5;11m^^^^^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_output`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `script`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\system_commands.rs:535:13[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m535[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m        let script = format!([0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m             [0m[0m[1m[38;5;11m^^^^^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_script`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;15mFor more information about this error, try `rustc --explain E0583`.[0m
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [1m[93mwarning[0m: `monarch-ai` (bin "monarch-ai") generated 13 warnings
+[1m[91merror[0m: could not compile `monarch-ai` (bin "monarch-ai") due to 1 previous error; 13 warnings emitted
+        Info File src-tauri\src\main.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+[1m[92m   Compiling[0m monarch-ai v1.0.0 (D:\Projects\Monarch-AI\app\src-tauri)
+[1m[96m    Building[0m [=======================> ] 589/591: monar...[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused imports: `Deserialize` and `Serialize`[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0msrc\db_util.rs:3:13[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m3[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse serde::{Serialize, Deserialize};[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m             [0m[0m[1m[38;5;11m^^^^^^^^^[0m[0m  [0m[0m[1m[38;5;11m^^^^^^^^^^^[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m  [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `WebviewWindow`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:30:22[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m30[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse tauri::{Manager, WebviewWindow, Emitter};[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                      [0m[0m[1m[38;5;11m^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `std::process::Command`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:31:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m31[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse std::process::Command;[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `KNOWLEDGE_TABLE`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:33:34[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m33[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse crate::db_util::{CHAT_TABLE, KNOWLEDGE_TABLE, SETTINGS_TABLE, LEARNED_TABLE};[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                                  [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `Value`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:36:24[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m36[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse serde_json::{json, Value};[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                        [0m[0m[1m[38;5;11m^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused import: `crate::process_dom::SystemSnapshot`[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:39:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m39[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0muse crate::process_dom::SystemSnapshot;[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `app_handle`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\agent_core.rs:161:34[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m161[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m...[0m[0m                   let app_handle = app.clone(); // Clone for closure if needed or just use reference[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                           [0m[0m[1m[38;5;11m^^^^^^^^^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_app_handle`[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: variable does not need to be mutable[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\agent_core.rs:123:29[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m123[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m                        let mut cache = self.cached_knowledge.lock().await;[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                             [0m[0m[1m[38;5;14m----[0m[0m[1m[38;5;11m^^^^^[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                             [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                             [0m[0m[1m[38;5;14mhelp: remove this `mut`[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: value assigned to `inner_message` is never read[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:675:33[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m675[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m...[0m[0m                   inner_message = format!("I analyzed the image. Result: {}. Continue the task.", analysis);[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                       [0m[0m[1m[38;5;11m^^^^^^^^^^^^^[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mhelp[0m[0m: maybe it is overwritten before being read?[0m
+[0m    [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: variable does not need to be mutable[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:428:9[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m428[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    let mut last_response = String::new();[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;14m----[0m[0m[1m[38;5;11m^^^^^^^^^^^^^[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;14m|[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;14mhelp: remove this `mut`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `db`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:786:9[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m786[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    let db = state.db.db();[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;11m^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_db`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `output`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\system_commands.rs:294:13[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m294[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m        let output = StdCommand::new("powershell")[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m             [0m[0m[1m[38;5;11m^^^^^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_output`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: unused variable: `script`[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\system_commands.rs:535:13[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m535[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m        let script = format!([0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m             [0m[0m[1m[38;5;11m^^^^^^[0m[0m [0m[0m[1m[38;5;11mhelp: if this is intentional, prefix it with an underscore: `_script`[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: field `ai_manager` is never read[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:60:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m59[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mstruct AppState {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m        [0m[0m[1m[38;5;14m--------[0m[0m [0m[0m[1m[38;5;14mfield in this struct[0m
+[0m[1m[38;5;14m60[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    ai_manager: Mutex<AiManager>,[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m   [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `get_os_dom` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:761:10[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m761[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0masync fn get_os_dom(window_title: Option<String>, _app: tauri::AppHandle) -> Result<vision_engine::UiNode, String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `get_process_dom` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:799:10[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m799[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0masync fn get_process_dom() -> Result<process_dom::SystemSnapshot, String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `restart_as_admin_command` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:819:10[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m819[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0masync fn restart_as_admin_command() -> Result<(), String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `ask_neural_cortex` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:824:10[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m824[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0masync fn ask_neural_cortex(endpoint: String, data: String) -> Result<String, String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `agent_click` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:834:10[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m834[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0masync fn agent_click(automation_id: String, _app: tauri::AppHandle) -> Result<(), String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;11m^^^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `agent_type` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:840:10[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m840[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0masync fn agent_type(automation_id: String, text: String, _app: tauri::AppHandle) -> Result<(), String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `activate_work_mode` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\main.rs:894:10[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m894[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0masync fn activate_work_mode(app_handle: tauri::AppHandle) -> Result<String, String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: field `app_handle` is never read[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0msrc\ai_core.rs:8:9[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m6[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct AiManager {[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;14m---------[0m[0m [0m[0m[1m[38;5;14mfield in this struct[0m
+[0m[1m[38;5;14m7[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    db: Arc<Database>,[0m
+[0m[1m[38;5;14m8[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub app_handle: tauri::AppHandle,[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m         [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: associated function `open_app_and_wait` is never used[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\automation.rs:69:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m [0m[0m[1m[38;5;14m7[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl Automation {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m---------------[0m[0m [0m[0m[1m[38;5;14massociated function in this implementation[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m69[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub fn open_app_and_wait(app_name: &str, _window_title: &str) -> Result<String, String> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: field `db_path` is never read[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\local_ai.rs:18:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m17[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct LocalAI {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;14m-------[0m[0m [0m[0m[1m[38;5;14mfield in this struct[0m
+[0m[1m[38;5;14m18[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    db_path: PathBuf,[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `restart_as_admin` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\system_commands.rs:197:8[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m197[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub fn restart_as_admin() -> Result<String, String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m        [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: method `find_command` is never used[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\learning_engine.rs:44:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m18[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl LearningEngine {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m-------------------[0m[0m [0m[0m[1m[38;5;14mmethod in this implementation[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m44[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub fn find_command(&self, trigger: &str) -> Option<&LearnedCommand> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `levenshtein` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\learning_engine.rs:177:4[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m177[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mfn levenshtein(s1: &str, s2: &str) -> usize {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m    [0m[0m[1m[38;5;11m^^^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: variant `OpenTemplate` is never constructed[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\intent_parser.rs:30:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m26[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub enum OfficeAction {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;14m------------[0m[0m [0m[0m[1m[38;5;14mvariant in this enum[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m30[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    OpenTemplate(String),[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^^^^^^[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m   [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `OfficeAction` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: variants `File` and `Search` are never constructed[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\intent_parser.rs:48:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m41[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub enum Intent {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;14m------[0m[0m [0m[0m[1m[38;5;14mvariants in this enum[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m48[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    File(String, String), // (action, path)[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^[0m
+[0m[1m[38;5;14m49[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    Search(String),[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m   [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `Intent` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: associated function `extract_after_keyword` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\intent_parser.rs:642:8[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m166[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl IntentParser {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m-----------------[0m[0m [0m[0m[1m[38;5;14massociated function in this implementation[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m642[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    fn extract_after_keyword(input: &str, keywords: &[&str]) -> String {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m        [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: constant `CORTEX_URL` is never used[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0msrc\neural_bridge.rs:5:7[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m5[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mconst CORTEX_URL: &str = "http://127.0.0.1:11435";[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m       [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: struct `NeuralBridge` is never constructed[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0msrc\neural_bridge.rs:7:12[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m7[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct NeuralBridge {[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: associated items `new`, `check_health`, `generate_literary`, and `solve_math` are never used[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\neural_bridge.rs:12:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m11[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl NeuralBridge {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m-----------------[0m[0m [0m[0m[1m[38;5;14massociated items in this implementation[0m
+[0m[1m[38;5;14m12[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub fn new() -> Self {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m18[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub async fn check_health(&self) -> bool {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                  [0m[0m[1m[38;5;11m^^^^^^^^^^^^[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m25[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub async fn generate_literary(&self, prompt: &str) -> Result<String, Box<dyn Error>> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                  [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m35[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub async fn solve_math(&self, problem: &str) -> Result<String, Box<dyn Error>> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m                  [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: struct `ProcessNode` is never constructed[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0msrc\process_dom.rs:7:12[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m7[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct ProcessNode {[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: struct `WindowNode` is never constructed[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\process_dom.rs:19:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m19[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct WindowNode {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: struct `SystemSnapshot` is never constructed[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\process_dom.rs:27:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m27[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct SystemSnapshot {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: function `get_system_snapshot` is never used[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\process_dom.rs:33:8[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m33[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub fn get_system_snapshot() -> Result<SystemSnapshot, String> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m        [0m[0m[1m[38;5;11m^^^^^^^^^^^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: method `type_text` is never used[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\vision_engine.rs:89:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m18[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl VisionEngine {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m-----------------[0m[0m [0m[0m[1m[38;5;14mmethod in this implementation[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m89[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub fn type_text(&self, _id: &str, text: &str) -> Result<(), String> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: struct `AgentEpisode` is never constructed[0m
+[0m [0m[0m[1m[38;5;14m--> [0m[0msrc\memory.rs:7:12[0m
+[0m  [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m7[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct AgentEpisode {[0m
+[0m  [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: field `db` is never read[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\memory.rs:16:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m15[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct MemorySystem {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;14m------------[0m[0m [0m[0m[1m[38;5;14mfield in this struct[0m
+[0m[1m[38;5;14m16[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    db: Arc<Database>,[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: methods `remember` and `recall` are never used[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\memory.rs:24:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m19[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl MemorySystem {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m-----------------[0m[0m [0m[0m[1m[38;5;14mmethods in this implementation[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m24[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub fn remember(&self, goal: &str, steps: &Vec<String>, success: bool) -> Result<(), String> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m50[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub fn recall(&self, goal: &str) -> Option<Vec<String>> {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: variant `Evaluating` is never constructed[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\agent_core.rs:15:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m10[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub enum AgentState {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m          [0m[0m[1m[38;5;14m----------[0m[0m [0m[0m[1m[38;5;14mvariant in this enum[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m15[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    Evaluating,[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^^^^^[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m   [0m[0m[1m[38;5;14m= [0m[0m[1m[38;5;15mnote[0m[0m: `AgentState` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: fields `memory` and `plan` are never read[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\agent_core.rs:23:5[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m[1m[38;5;14m19[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mpub struct AgentCore {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;14m---------[0m[0m [0m[0m[1m[38;5;14mfields in this struct[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m23[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    memory: Arc<MemorySystem>,[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^^^[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m26[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    plan: Arc<Mutex<Vec<String>>>,[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m     [0m[0m[1m[38;5;11m^^^^[0m
+
+[0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: associated function `click_at` is never used[0m
+[0m  [0m[0m[1m[38;5;14m--> [0m[0msrc\input_simulation.rs:38:12[0m
+[0m   [0m[0m[1m[38;5;14m|[0m
+[0m [0m[0m[1m[38;5;14m6[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl InputSimulator {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m-------------------[0m[0m [0m[0m[1m[38;5;14massociated function in this implementation[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m38[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub fn click_at(x: i32, y: i32) {[0m
+[0m   [0m[0m[1m[38;5;14m|[0m[0m            [0m[0m[1m[38;5;11m^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...                                                            [0m[1m[38;5;11mwarning[0m[0m[1m[38;5;15m: method `plan_task` is never used[0m
+[0m   [0m[0m[1m[38;5;14m--> [0m[0msrc\python_bridge.rs:124:18[0m
+[0m    [0m[0m[1m[38;5;14m|[0m
+[0m [0m[0m[1m[38;5;14m26[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0mimpl PythonBridge {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m [0m[0m[1m[38;5;14m-----------------[0m[0m [0m[0m[1m[38;5;14mmethod in this implementation[0m
+[0m[1m[38;5;14m...[0m
+[0m[1m[38;5;14m124[0m[0m [0m[0m[1m[38;5;14m|[0m[0m [0m[0m    pub async fn plan_task(&self, task: &str) -> Result<PythonAiResponse, String> {[0m
+[0m    [0m[0m[1m[38;5;14m|[0m[0m                  [0m[0m[1m[38;5;11m^^^^^^^^^[0m
+
+[1m[96m    Building[0m [=======================> ] 590/591: monar...       Error The "beforeDevCommand" terminated with a non-zero status code.

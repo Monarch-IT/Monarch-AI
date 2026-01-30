@@ -10,22 +10,26 @@ mod system_commands;
 mod command_executor;
 mod learning_engine;
 mod intent_parser;
-mod mouse_control;
+mod neural_bridge;
+mod db_util;
+mod process_dom; // New module
 mod vision_engine;
 mod process_manager;
 mod memory;
 mod agent_core;
 mod input_simulation;
-mod neural_bridge;
-mod db_util;
+
 mod oracle;
-mod process_dom; // New module
+mod mouse_control;
+mod system_cursor; // Correct placement
 // mod native_inference; // Removed: using python_bridge instead
 mod python_bridge; // Python AI Service Bridge
 
 
 use crate::vision_engine::VisionEngine;
 use tauri::{Manager, WebviewWindow, Emitter};
+use tauri::{tray::TrayIconBuilder, menu::{Menu, MenuItem}, image::Image};
+use std::sync::Arc;
 use std::process::Command;
 use tokio::sync::Mutex;
 use crate::db_util::{CHAT_TABLE, KNOWLEDGE_TABLE, SETTINGS_TABLE, LEARNED_TABLE};
@@ -991,6 +995,37 @@ fn main() {
                 }
             });
 
+            // System Tray Setup
+            let quit_i = MenuItem::with_id(app, "quit", "Quit Monarch AI", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&quit_i])?;
+            
+            let icon_bytes = include_bytes!("../icons/32x32.png");
+            let icon = Image::from_bytes(icon_bytes).expect("Failed to load tray icon");
+
+            let app_handle = app.handle().clone();
+            TrayIconBuilder::new()
+                .menu(&menu)
+                .icon(icon)
+                .on_menu_event(move |_app, event| {
+                    if event.id.as_ref() == "quit" {
+                        // Cleanup Logic
+                        let _ = std::process::Command::new("taskkill")
+                            .args(&["/F", "/IM", "python.exe", "/T"])
+                            .output(); // Force kill python sidecars
+                        
+                        // Reset Cursor (Sync call via new runtime or block? raw unsafe is faster here)
+                        // Actually we can just call the function if we import it, but it's async tauri command.
+                        // We will rely on taskkill for external processes.
+                        // For cursor, we should try to reset it.
+                        // Since we are exiting, Windows restores cursor usually?
+                        // If not, we can execute:
+                        // system_cursor::reset_system_cursor(); // But it is async.
+                        // We will force exit.
+                        app_handle.exit(0);
+                    }
+                })
+                .build(app)?;
+                
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1007,7 +1042,8 @@ fn main() {
             kill_process_command, suspend_process_command, resume_process_command,
             oracle::save_knowledge, oracle::atlas_query_knowledge_final, oracle::delete_knowledge, oracle::update_knowledge, update_persona,
             python_generate_code, python_compose_message, python_think, start_python_ai_service,
-            mouse_control::mouse_move, mouse_control::mouse_click, mouse_control::window_switch
+            mouse_control::mouse_move, mouse_control::mouse_click, mouse_control::mouse_down, mouse_control::mouse_up, mouse_control::window_switch, mouse_control::mouse_scroll,
+            system_cursor::set_system_cursor, system_cursor::reset_system_cursor
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

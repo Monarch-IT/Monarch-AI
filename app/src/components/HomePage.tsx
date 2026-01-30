@@ -10,11 +10,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { KnowledgeManager } from './KnowledgeManager';
 import { BlackHoleHead } from './Three/BlackHoleHead';
-import { VoxelEditor } from './Three/VoxelEditor';
+import { VoxelEditor } from './Three/VoxelEditor_Core';
 import { HolographicKeyboard } from './Three/HolographicKeyboard';
 import { HolographicScene, type HolographicElement } from './Three/HolographicScene';
 import { Sidebar } from './Sidebar';
 import { AgentMonitor } from './AgentMonitor';
+import { BlackHoleCursor } from './Three/BlackHoleCursor';
 
 interface HomePageProps {
     phantomMode?: boolean;
@@ -34,11 +35,13 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
     const [voxelMode, setVoxelMode] = useState(false);
     const [keyboardVisible, setKeyboardVisible] = useState(false);
     const [isPinching, setIsPinching] = useState(false);
+    const [currentGesture, setCurrentGesture] = useState('');
     const [hologramElements, setHologramElements] = useState<HolographicElement[]>([]);
 
     const lastHandUpdateTime = useRef(0);
     const sessionTimerRef = useRef<number | null>(null);
     const recognition = useRef<any>(null);
+    const handleVoiceCommandRef = useRef<any>(null);
 
     const WAKE_WORDS = ['монарх', 'monarch', 'манарх', 'монах', 'манах', 'монар', 'мунарх', 'манар'];
 
@@ -61,6 +64,9 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
         }
     };
 
+    const isAwakeRef = useRef(isAwake);
+    useEffect(() => { isAwakeRef.current = isAwake; }, [isAwake]);
+
     useEffect(() => {
         if ('webkitSpeechRecognition' in window) {
             recognition.current = new (window as any).webkitSpeechRecognition();
@@ -77,28 +83,61 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
                 setTranscript(transcriptText);
 
                 const hasWakeWord = WAKE_WORDS.some(word => transcriptText.includes(word));
-                if (!isAwake && hasWakeWord) {
+
+                // Immediate activation logic
+                let isActive = isAwakeRef.current;
+                if (!isActive && hasWakeWord) {
                     setIsAwake(true);
                     setSessionActive(true);
+                    isAwakeRef.current = true; // Manually update ref for this cycle
+                    isActive = true;
                     startSessionTimer();
-                    invoke('system_speak', { text: 'Слушаю вас', voice: null });
+                    invoke('system_speak', { text: 'Слушаю', voice: null });
                 }
 
-                if (result.isFinal && isAwake) {
+                if (result.isFinal && isActive) {
                     let commandPart = transcriptText;
-                    WAKE_WORDS.forEach(word => { commandPart = commandPart.replace(word, ""); });
-                    commandPart = commandPart.trim();
-                    if (commandPart.length > 1) handleVoiceCommand(commandPart);
+                    // Improved wake word removal: only remove if it's at the start or lone word
+                    WAKE_WORDS.forEach(word => {
+                        if (commandPart.startsWith(word)) {
+                            commandPart = commandPart.replace(word, "").trim();
+                        }
+                    });
+
+                    if (commandPart.length > 1) {
+                        console.log("🎤 Executing Command:", commandPart);
+                        handleVoiceCommandRef.current?.(commandPart);
+                    } else if (hasWakeWord) {
+                        // If only wake word was said, just give feedback
+                        invoke('system_speak', { text: 'Слушаю вас', voice: null });
+                    }
                 }
             };
 
-            recognition.current.onend = () => { if (isListeningRef.current) { try { recognition.current.start(); } catch (e) { } } };
+            recognition.current.onend = () => {
+                if (isListeningRef.current) {
+                    try { recognition.current.start(); } catch (e) { }
+                }
+            };
+
+            // Start Listening immediately on mount
+            setIsListening(true);
+            try { recognition.current.start(); } catch (e) { }
         }
         return () => {
             if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
             if (recognition.current) recognition.current.stop();
+            // Reset cursor on exit
+            invoke('reset_system_cursor').catch(console.error);
         };
-    }, [isAwake, sessionActive]);
+    }, []);
+
+    // Activate System Cursor on Mount
+    useEffect(() => {
+        // Correct path to resources
+        const cursorPath = "d:\\Programmer\\Projects\\Monarch-AI\\app\\src-tauri\\resources\\black_hole.cur";
+        invoke('set_system_cursor', { path: cursorPath }).catch(console.error);
+    }, []);
 
     useEffect(() => {
         const unlisten = listen<{ speaking: boolean }>('tts-status', (event) => {
@@ -121,18 +160,33 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
         const cleanCommand = command.trim().toLowerCase();
         if (!cleanCommand) return;
 
+        console.log("🎤 Processing Command:", cleanCommand);
+
         if (cleanCommand.includes('выключи камеру')) { setCameraVisible(false); invoke('system_speak', { text: 'Камера выключена', voice: null }); return; }
         if (cleanCommand.includes('включи камеру')) { setCameraVisible(true); invoke('system_speak', { text: 'Камера включена', voice: null }); return; }
 
-        if (cleanCommand.includes('управление рукой')) { setMouseEnabled(true); invoke('system_speak', { text: 'Режим управления рукой активирован.', voice: null }); return; }
+        if (cleanCommand.includes('управление рукой') || cleanCommand.includes('режим управления рукой')) {
+            setMouseEnabled(true);
+            invoke('system_speak', { text: 'Режим управления рукой активирован.', voice: null });
+            return;
+        }
         if (cleanCommand.includes('выключи управление рукой') || cleanCommand.includes('отключи управление рукой') || cleanCommand.includes('выключить режим управления рукой')) {
             setMouseEnabled(false);
             invoke('system_speak', { text: 'Управление рукой отключено.', voice: null });
             return;
         }
 
-        if (cleanCommand.includes('ручное проектирование')) { setVoxelMode(true); invoke('system_speak', { text: 'Режим проектирования активирован.', voice: null }); return; }
-        if (cleanCommand.includes('голографическая клавиатура')) { setKeyboardVisible(true); invoke('system_speak', { text: 'Клавиатура развернута.', voice: null }); return; }
+
+        if (cleanCommand.includes('ручное проектирование') || cleanCommand.includes('режим проектирования')) {
+            setVoxelMode(true);
+            invoke('system_speak', { text: 'Режим проектирования активирован.', voice: null });
+            return;
+        }
+        if (cleanCommand.includes('голографическая клавиатура') || cleanCommand.includes('ручная клавиатура') || cleanCommand.includes('клавиатура') || cleanCommand.includes('keyboard')) {
+            setKeyboardVisible(true);
+            invoke('system_speak', { text: 'Клавиатура развернута.', voice: null });
+            return;
+        }
 
         // --- 3D RECONSTRUCTION ---
         if (cleanCommand.includes('сделай скрин') || cleanCommand.includes('создай голограмму') || cleanCommand.includes('переведи в 3д')) {
@@ -175,6 +229,7 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
         } catch (error) { console.error("❌ Command Failed:", error); }
         setTranscript('');
     };
+    handleVoiceCommandRef.current = handleVoiceCommand;
 
     const handleToggle = () => {
         if (isAwake) {
@@ -190,6 +245,9 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
     };
 
     const handleGesture = (gesture: string) => {
+        setCurrentGesture(gesture);
+        setTimeout(() => setCurrentGesture(''), 300); // Extended for VoxelEditor
+
         if (gesture === 'PINCH') { setIsPinching(true); setTimeout(() => setIsPinching(false), 200); }
         if (gesture === 'OPEN_PALM') { if (!isListening) { try { recognition.current.start(); setIsListening(true); } catch (e) { } } setIsExpanded(true); }
         else if (gesture === 'CLOSED_FIST') { setIsExpanded(false); }
@@ -208,10 +266,9 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
 
     if (phantomMode) {
         return (
-            <div className="fixed inset-0 pointer-events-none">
-                {/* Floating Camera Window */}
-                <div className="fixed bottom-6 left-6 z-[99999] pointer-events-auto shadow-[0_0_40px_rgba(0,0,0,0.8)] rounded-3xl overflow-hidden border-2 border-purple-500/20">
-                    <HandTracker visible={true} onGesture={handleGesture} onHandMove={handleHandMoveThrottled} mouseControl={mouseEnabled} />
+            <div className="fixed inset-0 pointer-events-none overflow-hidden">
+                <div className="pointer-events-auto">
+                    <HandTracker visible={cameraVisible} onGesture={handleGesture} onHandMove={handleHandMoveThrottled} mouseControl={mouseEnabled} />
                 </div>
 
                 <div className={`absolute inset-0 transition-opacity duration-1000 ${isAwake ? 'opacity-100' : 'opacity-0'}`}>
@@ -219,14 +276,19 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
                         <Canvas camera={{ position: [0, 0, 8], fov: 45 }}>
                             <Suspense fallback={null}>
                                 <ambientLight intensity={0.5} />
-                                <pointLight position={[10, 10, 10]} intensity={1} color="#a78bfa" />
-                                <CrownParticles count={1000} radius={3} handPos={handPos} proximity={handProximity} isExpanded={true} mode="cosmic" />
+                                <pointLight position={[10, 10, 10]} intensity={2} color="#a78bfa" />
+                                <CrownParticles count={1000} radius={3.5} handPos={handPos} proximity={handProximity} isExpanded={true} mode="cosmic" />
                             </Suspense>
                         </Canvas>
                     </div>
 
-                    <div className="fixed top-24 left-1/2 -translate-x-1/2 text-center drop-shadow-[0_0_20px_rgba(0,0,0,0.8)]">
-                        {transcript && <p className="text-xl font-outfit text-white bg-black/80 backdrop-blur-3xl px-6 py-3 rounded-2xl border border-white/20 animate-fade-in ring-1 ring-purple-500/50 shadow-[0_0_40px_rgba(168,85,247,0.4)]">"{transcript}"</p>}
+                    <div className="fixed top-24 left-1/2 -translate-x-1/2 text-center pointer-events-none">
+                        {transcript && (
+                            <div className="relative inline-block px-10 py-5 bg-black/60 backdrop-blur-3xl rounded-[2rem] border border-purple-500/30 shadow-[0_0_60px_rgba(168,85,247,0.3)] animate-in zoom-in-95 duration-300">
+                                <p className="text-2xl font-outfit text-white font-light tracking-wide italic">"{transcript}"</p>
+                                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-20 h-0.5 bg-gradient-to-r from-transparent via-purple-500 to-transparent" />
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
@@ -234,7 +296,7 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
     }
 
     return (
-        <div className="relative w-full h-screen bg-[#050510] flex overflow-hidden">
+        <div className={`relative w-full h-screen flex overflow-hidden ${phantomMode ? 'bg-transparent' : 'bg-[#050510]'}`}>
             <div className="relative flex-1 h-full overflow-hidden">
                 <div className="absolute inset-0 z-0">
                     <Canvas camera={{ position: [0, 0, 8], fov: 45 }}>
@@ -243,9 +305,10 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
                             <CrownParticles count={4000} radius={4} handPos={handPos} proximity={handProximity} isExpanded={isExpanded} mode={form} />
                             <BlackHoleHead isActive={form === 'human'} isMorphing={form === 'morphing'} handPos={handPos} isSpeaking={isTtsSpeaking} />
                             <MicButton3D isListening={isListening} isActive={isAwake} isExpanded={isExpanded || form === 'expanding'} handPos={handPos} form={form} onClick={handleToggle} />
-                            <VoxelEditor handPos={handPos} isPinching={isPinching} isActive={voxelMode} />
-                            <HolographicKeyboard handPos={handPos} isPinching={isPinching} isActive={keyboardVisible} />
+                            <VoxelEditor handPos={handPos} proximity={handProximity} gesture={currentGesture} isActive={voxelMode} />
+                            <HolographicKeyboard handPos={handPos} gesture={currentGesture} isActive={keyboardVisible} />
                             <HolographicScene elements={hologramElements} isActive={hologramElements.length > 0} />
+                            <BlackHoleCursor handPos={handPos} isActive={cameraVisible} />
                             <OrbitControls enableZoom={false} rotateSpeed={0.5} />
                             <Environment files="/textures/env_map.hdr" />
                         </Suspense>
@@ -322,6 +385,8 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
                     else if (m === 'kernel') setMode('kernel');
                 }}
                 onReturnToStartup={onReturnToStartup}
+                cameraVisible={cameraVisible}
+                onToggleCamera={() => setCameraVisible(!cameraVisible)}
             />
         </div>
     );

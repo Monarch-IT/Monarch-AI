@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Download, Play, Shield, Zap, Info } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Download, Play, Shield, Zap, Info, Trash2, CheckCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 
 interface Version {
   id: string;
@@ -10,6 +11,12 @@ interface Version {
   description: string;
   features: string[];
   isAdvanced: boolean;
+}
+
+interface InstallProgress {
+  version: string;
+  progress: number;
+  status: string;
 }
 
 const VERSIONS: Version[] = [
@@ -35,32 +42,81 @@ export default function Launcher() {
   const [selectedVersion, setSelectedVersion] = useState<Version | null>(null);
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [statusText, setStatusText] = useState('');
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
 
-  const handleInstall = (version: Version) => {
+  // Check installed versions on startup
+  useEffect(() => {
+    const checkVersions = async () => {
+      try {
+        const installedVersions = await invoke<string[]>('get_installed_versions');
+        const installedMap: Record<string, boolean> = {};
+        installedVersions.forEach(v => installedMap[v] = true);
+        setInstalled(installedMap);
+      } catch (err) {
+        console.error('Failed to check installed versions:', err);
+      }
+    };
+    checkVersions();
+  }, []);
+
+  // Listen for installation progress events
+  useEffect(() => {
+    const unlisten = listen<InstallProgress>('install-progress', (event) => {
+      const { progress: prog, status } = event.payload;
+      setProgress(prog);
+      setStatusText(status);
+
+      if (prog >= 100) {
+        setTimeout(() => {
+          setInstalling(false);
+          if (selectedVersion) {
+            setInstalled(prev => ({ ...prev, [selectedVersion.id]: true }));
+          }
+        }, 500);
+      }
+    });
+
+    return () => {
+      unlisten.then(fn => fn());
+    };
+  }, [selectedVersion]);
+
+  const handleInstall = async (version: Version) => {
     setInstalling(true);
     setProgress(0);
+    setStatusText('Начинаем установку...');
+    setError(null);
+    setSelectedVersion(version);
 
-    // Simulate installation progress
-    const interval = setInterval(() => {
-      setProgress(prev => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setInstalling(false);
-          setInstalled(prevInstalled => ({ ...prevInstalled, [version.id]: true }));
-          return 100;
-        }
-        return prev + 5;
-      });
-    }, 100);
+    try {
+      await invoke('install_version', { id: version.id });
+    } catch (err) {
+      console.error('Installation failed:', err);
+      setError(String(err));
+      setInstalling(false);
+    }
+  };
+
+  const handleUninstall = async (version: Version) => {
+    if (!confirm(`Удалить ${version.name}?`)) return;
+
+    try {
+      await invoke('uninstall_version', { id: version.id });
+      setInstalled(prev => ({ ...prev, [version.id]: false }));
+    } catch (err) {
+      console.error('Uninstall failed:', err);
+      setError(String(err));
+    }
   };
 
   const handleLaunch = async (versionId: string) => {
     try {
       await invoke('launch_version', { id: versionId });
-    } catch (error) {
-      console.error("Launch failed:", error);
-      alert("Ошибка запуска: " + error);
+    } catch (err) {
+      console.error("Launch failed:", err);
+      setError("Ошибка запуска: " + err);
     }
   };
 
@@ -76,9 +132,22 @@ export default function Launcher() {
         </div>
         <div className="flex items-center gap-2 text-gray-400 text-sm">
           <Info className="w-4 h-4" />
-          <span>v1.0.0 (Manager)</span>
+          <span>v2.0.0 (Manager)</span>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {error && (
+        <div className="mx-8 mb-4 p-4 bg-red-500/20 border border-red-500/50 rounded-lg text-red-300 text-sm">
+          {error}
+          <button
+            onClick={() => setError(null)}
+            className="ml-4 text-red-400 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col items-center justify-center px-8 -mt-10">
@@ -108,6 +177,14 @@ export default function Launcher() {
                 </div>
               )}
 
+              {/* Installed Badge */}
+              {installed[v.id] && (
+                <div className="absolute top-0 left-0 bg-green-500/20 text-green-400 text-[10px] font-bold px-3 py-1 rounded-br-xl uppercase tracking-widest flex items-center gap-1">
+                  <CheckCircle className="w-3 h-3" />
+                  Установлено
+                </div>
+              )}
+
               <div className="mb-6">
                 <span className="text-xs font-mono text-purple-400 mb-2 block">{v.tag}</span>
                 <h3 className="text-2xl font-bold mb-3">{v.name}</h3>
@@ -125,14 +202,23 @@ export default function Launcher() {
                 </ul>
               </div>
 
-              <div className="mt-auto">
+              <div className="mt-auto flex gap-2">
                 {installed[v.id] ? (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); handleLaunch(v.id); }}
-                    className="w-full btn-primary flex items-center justify-center gap-2"
-                  >
-                    <Play className="w-4 h-4" /> Запустить
-                  </button>
+                  <>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleLaunch(v.id); }}
+                      className="flex-1 btn-primary flex items-center justify-center gap-2"
+                    >
+                      <Play className="w-4 h-4" /> Запустить
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleUninstall(v); }}
+                      className="btn-secondary px-3 hover:bg-red-500/20 hover:text-red-400 transition-colors"
+                      title="Удалить"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </>
                 ) : (
                   <button
                     disabled={installing}
@@ -171,7 +257,7 @@ export default function Launcher() {
                 </div>
               </div>
               <h3 className="text-xl font-bold mb-2">Установка {selectedVersion?.name}</h3>
-              <p className="text-gray-400 text-sm mb-8">Пожалуйста, подождите, мы распаковываем файлы версии...</p>
+              <p className="text-gray-400 text-sm mb-8">{statusText}</p>
 
               <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
                 <motion.div
@@ -192,7 +278,7 @@ export default function Launcher() {
           <a href="#" className="hover:text-purple-400 transition-colors">Документация</a>
           <a href="#" className="hover:text-purple-400 transition-colors">Поддержка</a>
         </div>
-        <div>© 2025 Monarch AI Technologies</div>
+        <div>© 2026 Monarch AI Technologies</div>
       </div>
     </div>
   );
