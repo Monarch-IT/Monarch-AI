@@ -105,7 +105,7 @@ async fn system_speak(text: String, _voice: Option<String>, app: tauri::AppHandl
 
 #[tauri::command]
 fn get_voices() -> Vec<String> {
-    vec!["System Default".to_string()]
+    tts::TtsEngine::list_voices()
 }
 
 #[tauri::command]

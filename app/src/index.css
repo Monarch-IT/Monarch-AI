@@ -2,70 +2,144 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
-
 @layer base {
   :root {
-    --background: 0 0% 0%;
-    --foreground: 270 100% 95%;
+    /* Base HSL Tokens */
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
 
-    --card: 270 20% 5%;
-    --card-foreground: 270 100% 95%;
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
 
-    --popover: 270 20% 5%;
-    --popover-foreground: 270 100% 95%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
 
-    --primary: 270 100% 70%;
-    --primary-foreground: 0 0% 0%;
+    --primary: 263.4 70% 50.4%;
+    --primary-foreground: 210 40% 98%;
 
-    --secondary: 280 90% 50%;
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 240 4.8% 95.9%;
+    --secondary-foreground: 240 5.9% 10%;
 
-    --muted: 270 30% 15%;
-    --muted-foreground: 270 50% 60%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
 
-    --accent: 285 100% 65%;
-    --accent-foreground: 0 0% 0%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 240 5.9% 10%;
 
     --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive-foreground: 210 40% 98%;
 
-    --border: 270 40% 20%;
-    --input: 270 40% 15%;
-    --ring: 270 100% 70%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 263.4 70% 50.4%;
 
-    --radius: 0.75rem;
+    --radius: 0.5rem;
 
-    --cosmic-purple: 270 100% 70%;
-    --cosmic-violet: 280 90% 60%;
-    --cosmic-deep: 270 60% 20%;
-    --cosmic-glow: 270 100% 80%;
+    /* Monarch Glassmorphism Specific Tokens */
+    --glass-opacity: 0.15;
+    --glass-blur: 16px;
+    --glass-border: 0 0% 100% / 0.1;
+    --glass-reflection: 0 0% 100% / 0.05;
+    
+    /* Surface Hierarchy (No-Line Philosophy) */
+    --surface-lowest: 240 10% 2%;
+    --surface-low: 240 10% 6%;
+    --surface-medium: 240 10% 10%;
+    --surface-high: 240 10% 14%;
+    
+    /* Monarch Accent Tokens */
+    --monarch-gold: 45 100% 50%;
+    --monarch-purple: 270 70% 45%;
+    --monarch-deep-void: 240 30% 2%;
+  }
 
-    --sidebar-background: 270 20% 5%;
-    --sidebar-foreground: 270 100% 90%;
-    --sidebar-primary: 270 100% 70%;
-    --sidebar-primary-foreground: 0 0% 0%;
-    --sidebar-accent: 270 30% 15%;
-    --sidebar-accent-foreground: 270 100% 90%;
-    --sidebar-border: 270 40% 20%;
-    --sidebar-ring: 270 100% 70%;
+  .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
   }
 }
 
 @layer base {
   * {
-    @apply border-border;
+    @apply border-transparent; /* Default borders to transparent to enforce No-Line rule */
   }
 
   body {
-    @apply text-foreground;
+    @apply text-foreground antialiased;
     background-color: transparent;
     overflow: hidden;
+    font-family: 'Outfit', sans-serif;
   }
 
   .phantom-mode {
     background: transparent !important;
+  }
+}
+
+@layer components {
+  /* Monarch Glassmorphism Components (Maximally Non-AI / No-Line) */
+  .glass-panel {
+    @apply bg-white/[0.03] backdrop-blur-[60px] saturate-[180%];
+    /* No-Line edge definition via inner glow and gradient */
+    box-shadow: inset 0 0 20px rgba(255, 255, 255, 0.02);
+    background-image: radial-gradient(
+      circle at top left,
+      rgba(255, 255, 255, 0.05) 0%,
+      transparent 70%
+    );
+  }
+
+  .glass-card {
+    @apply p-6 transition-all duration-700 ease-[cubic-bezier(0.23,1,0.32,1)];
+    @apply bg-white/[0.02] backdrop-blur-[40px];
+    box-shadow: 
+      inset 0 0 15px rgba(255, 255, 255, 0.01),
+      0 20px 40px -20px rgba(0, 0, 0, 0.7);
+  }
+
+  .glass-card:hover {
+    @apply bg-white/[0.05] -translate-y-0.5;
+    box-shadow: 
+      inset 0 0 20px rgba(255, 255, 255, 0.03),
+      0 30px 60px -25px rgba(0, 0, 0, 0.8);
+  }
+
+  /* Technical Decals & Metadata */
+  .technical-label {
+    @apply font-mono text-[9px] uppercase tracking-[0.5em] text-white/40;
+  }
+
+  .decal-strip {
+    @apply absolute h-[1px] bg-white/10 opacity-50;
+  }
+
+  /* No-Line Surface Transitions */
+  .surface-transition-low {
+    background-color: hsl(var(--surface-low));
+  }
+  
+  .surface-transition-medium {
+    background-color: hsl(var(--surface-medium));
+  }
+
+  /* Apex Mode Typography */
+  .text-apex-title {
+    @apply font-black tracking-tighter uppercase;
+    font-size: clamp(2rem, 8vw, 6rem);
+    line-height: 0.9;
+  }
+
+  .text-apex-subtitle {
+    @apply font-light tracking-[0.4em] uppercase text-xs opacity-50;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }

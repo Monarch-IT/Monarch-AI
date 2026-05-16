@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import Webcam from 'react-webcam';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../utils/tauri';
 
 interface HandTrackerProps {
     onGesture: (gesture: string) => void;

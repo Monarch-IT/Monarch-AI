@@ -58,9 +58,31 @@ function App() {
     const win = params.get('window');
     if (win) {
       setCurrentWindow(win);
-      setAppMode('normal'); // Monitors always count as "normal" window
+      setAppMode('normal');
     }
   }, []);
+
+  // Global hotkeys — work in any mode
+  useEffect(() => {
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      // Ctrl+M — return to startup/main menu from anywhere
+      if (e.ctrlKey && e.key === 'm') {
+        e.preventDefault();
+        handleReturnToStartup();
+      }
+      // Ctrl+Shift+P — toggle phantom mode
+      if (e.ctrlKey && e.shiftKey && e.key === 'P') {
+        e.preventDefault();
+        if (appMode === 'phantom') {
+          handleReturnToStartup();
+        } else if (appMode === 'normal') {
+          handleModeSelect('phantom');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, [appMode]);
 
   const handleModeSelect = (mode: 'normal' | 'phantom') => {
     setAppMode(mode);

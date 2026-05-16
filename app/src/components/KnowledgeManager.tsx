@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Search, Plus, Trash2, Edit3, Save, X, Database, Brain } from 'lucide-react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../utils/tauri';
 
 interface KnowledgeEntry {
     id: number;

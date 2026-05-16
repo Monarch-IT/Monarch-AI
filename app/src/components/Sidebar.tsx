@@ -1,10 +1,27 @@
 import React from 'react';
-import { Settings, MessageSquare, Mic, Compass, Home, Layers, Camera, CameraOff } from 'lucide-react';
+import { 
+    Settings, 
+    MessageSquare, 
+    Mic, 
+    Compass, 
+    Home, 
+    Layers, 
+    Camera, 
+    CameraOff, 
+    Brain,
+    Terminal,
+    Activity,
+    Shield
+} from 'lucide-react';
+
 import { cn } from '../lib/utils';
 
+type Mode = 'home' | 'chat' | 'oracle' | 'kernel' | 'core' | 'ide' | 'intelligence' | 'sovereign';
+
+
 type SidebarProps = {
-    currentMode: 'home' | 'chat' | 'oracle' | 'kernel';
-    onModeChange: (mode: 'home' | 'chat' | 'oracle' | 'kernel') => void;
+    currentMode: Mode;
+    onModeChange: (mode: Mode) => void;
     onReturnToStartup: () => void;
     cameraVisible: boolean;
     onToggleCamera: () => void;
@@ -35,6 +52,12 @@ export function Sidebar({ currentMode, onModeChange, onReturnToStartup, cameraVi
                 onClick={() => onModeChange('chat')}
             />
             <SidebarIcon
+                icon={<Activity size={20} />}
+                tooltip="Intelligence Center"
+                active={currentMode === 'intelligence'}
+                onClick={() => onModeChange('intelligence')}
+            />
+            <SidebarIcon
                 icon={<Compass size={20} />}
                 tooltip="Oracle"
                 active={currentMode === 'oracle'}
@@ -46,6 +69,26 @@ export function Sidebar({ currentMode, onModeChange, onReturnToStartup, cameraVi
                 active={currentMode === 'kernel'}
                 onClick={() => onModeChange('kernel')}
             />
+            {/* Core Knowledge — загрузка данных для обучения */}
+            <SidebarIcon
+                icon={<Brain size={20} />}
+                tooltip="Core-Ядро"
+                active={currentMode === 'core'}
+                onClick={() => onModeChange('core')}
+            />
+            <SidebarIcon
+                icon={<Terminal size={20} />}
+                tooltip="IDE Agent"
+                active={currentMode === 'ide'}
+                onClick={() => onModeChange('ide')}
+            />
+            <SidebarIcon
+                icon={<Shield size={20} />}
+                tooltip="Sovereign Analytics"
+                active={currentMode === 'sovereign'}
+                onClick={() => onModeChange('sovereign')}
+            />
+
 
             <div className="w-8 h-[1px] bg-white/5 my-2" />
 

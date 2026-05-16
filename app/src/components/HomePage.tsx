@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
-import { Camera, CameraOff, Brain, ArrowLeft } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Camera, CameraOff, Brain, ArrowLeft, Home } from 'lucide-react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment } from '@react-three/drei';
 import { CrownParticles } from './Three/CrownParticles';
 import { MicButton3D } from './Three/MicButton3D';
 import { ChatMode } from './ChatMode';
 import { HandTracker } from './HandTracker';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../utils/tauri';
 import { listen } from '@tauri-apps/api/event';
 import { KnowledgeManager } from './KnowledgeManager';
 import { BlackHoleHead } from './Three/BlackHoleHead';
@@ -16,6 +17,11 @@ import { HolographicScene, type HolographicElement } from './Three/HolographicSc
 import { Sidebar } from './Sidebar';
 import { AgentMonitor } from './AgentMonitor';
 import { BlackHoleCursor } from './Three/BlackHoleCursor';
+import { CoreKnowledge } from './CoreKnowledge';
+import { IDEAgent } from './IDEAgent';
+import { MonarchIntelligence } from './MonarchIntelligence';
+import { SovereignAnalytics } from './SovereignAnalytics';
+
 
 interface HomePageProps {
     phantomMode?: boolean;
@@ -23,7 +29,8 @@ interface HomePageProps {
 }
 
 export function HomePage({ phantomMode = false, onReturnToStartup }: HomePageProps) {
-    const [mode, setMode] = useState<'voice' | 'chat' | 'oracle'>('voice');
+    const [mode, setMode] = useState<'voice' | 'chat' | 'oracle' | 'kernel' | 'core' | 'ide' | 'intelligence' | 'sovereign'>('voice');
+
     const [isListening, setIsListening] = useState(false);
     const [cameraVisible, setCameraVisible] = useState(true);
     const [isAwake, setIsAwake] = useState(false);
@@ -264,9 +271,37 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
         if (text.includes('обычный облик') || text.includes('космическую форму')) { setForm('cosmic'); }
     }, [transcript, form]);
 
+    // Phantom mode: ESC → return to startup/main menu
+    useEffect(() => {
+        if (!phantomMode) return;
+        const handlePhantomKey = (e: KeyboardEvent) => {
+            // ESC or Ctrl+M → exit phantom and go to main
+            if (e.key === 'Escape' || (e.ctrlKey && e.key === 'm')) {
+                e.preventDefault();
+                onReturnToStartup();
+            }
+        };
+        window.addEventListener('keydown', handlePhantomKey);
+        return () => window.removeEventListener('keydown', handlePhantomKey);
+    }, [phantomMode, onReturnToStartup]);
+
     if (phantomMode) {
         return (
             <div className="fixed inset-0 pointer-events-none overflow-hidden">
+                {/* ESC hotkey hint + return button — always clickable */}
+                <div className="absolute top-4 right-4 z-50 pointer-events-auto flex items-center gap-2">
+                    <span className="text-xs text-white/40 bg-black/60 px-2 py-1 rounded-lg backdrop-blur">
+                        ESC / Ctrl+M — главное меню
+                    </span>
+                    <button
+                        onClick={onReturnToStartup}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600/80 hover:bg-purple-500 text-white text-xs rounded-lg backdrop-blur transition-all shadow-lg"
+                    >
+                        <Home className="w-3 h-3" />
+                        Главное меню
+                    </button>
+                </div>
+
                 <div className="pointer-events-auto">
                     <HandTracker visible={cameraVisible} onGesture={handleGesture} onHandMove={handleHandMoveThrottled} mouseControl={mouseEnabled} />
                 </div>
@@ -298,22 +333,26 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
     return (
         <div className={`relative w-full h-screen flex overflow-hidden ${phantomMode ? 'bg-transparent' : 'bg-[#050510]'}`}>
             <div className="relative flex-1 h-full overflow-hidden">
-                <div className="absolute inset-0 z-0">
-                    <Canvas camera={{ position: [0, 0, 8], fov: 45 }}>
-                        <Suspense fallback={null}>
-                            <ambientLight intensity={0.5} />
-                            <CrownParticles count={4000} radius={4} handPos={handPos} proximity={handProximity} isExpanded={isExpanded} mode={form} />
-                            <BlackHoleHead isActive={form === 'human'} isMorphing={form === 'morphing'} handPos={handPos} isSpeaking={isTtsSpeaking} />
-                            <MicButton3D isListening={isListening} isActive={isAwake} isExpanded={isExpanded || form === 'expanding'} handPos={handPos} form={form} onClick={handleToggle} />
-                            <VoxelEditor handPos={handPos} proximity={handProximity} gesture={currentGesture} isActive={voxelMode} />
-                            <HolographicKeyboard handPos={handPos} gesture={currentGesture} isActive={keyboardVisible} />
-                            <HolographicScene elements={hologramElements} isActive={hologramElements.length > 0} />
-                            <BlackHoleCursor handPos={handPos} isActive={cameraVisible} />
-                            <OrbitControls enableZoom={false} rotateSpeed={0.5} />
-                            <Environment files="/textures/env_map.hdr" />
-                        </Suspense>
-                    </Canvas>
-                </div>
+                {/* Canvas only renders in voice/oracle/kernel mode — NOT in chat/core/sovereign to save GPU */}
+                {mode !== 'chat' && mode !== 'core' && mode !== 'sovereign' && (
+
+                    <div className="absolute inset-0 z-0">
+                        <Canvas camera={{ position: [0, 0, 8], fov: 45 }}>
+                            <Suspense fallback={null}>
+                                <ambientLight intensity={0.5} />
+                                <CrownParticles count={4000} radius={4} handPos={handPos} proximity={handProximity} isExpanded={isExpanded} mode={form} />
+                                <BlackHoleHead isActive={form === 'human'} isMorphing={form === 'morphing'} handPos={handPos} isSpeaking={isTtsSpeaking} />
+                                <MicButton3D isListening={isListening} isActive={isAwake} isExpanded={isExpanded || form === 'expanding'} handPos={handPos} form={form} onClick={handleToggle} />
+                                <VoxelEditor handPos={handPos} proximity={handProximity} gesture={currentGesture} isActive={voxelMode} />
+                                <HolographicKeyboard handPos={handPos} gesture={currentGesture} isActive={keyboardVisible} />
+                                <HolographicScene elements={hologramElements} isActive={hologramElements.length > 0} />
+                                <BlackHoleCursor handPos={handPos} isActive={cameraVisible} />
+                                <OrbitControls enableZoom={false} rotateSpeed={0.5} />
+                                <Environment files="/textures/env_map.hdr" />
+                            </Suspense>
+                        </Canvas>
+                    </div>
+                )}
 
                 {/* Overlays */}
                 {mode === 'chat' && (
@@ -338,6 +377,28 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
                         <AgentMonitor />
                     </div>
                 )}
+
+                {/* Core Knowledge — загрузка файлов для обучения */}
+                {(mode === 'core' || mode === 'ide' || mode === 'intelligence') && (
+                    <div className="absolute inset-0 z-50 animate-in slide-in-from-bottom-4 duration-500">
+                        {mode === 'core' && <CoreKnowledge onBack={() => setMode('voice')} />}
+                        {mode === 'ide' && <IDEAgent onBack={() => setMode('voice')} />}
+                        {mode === 'intelligence' && <MonarchIntelligence />}
+                    </div>
+                )}
+
+                {mode === 'sovereign' && (
+                    <motion.div 
+                        initial={{ opacity: 0, scale: 1.02 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.98 }}
+                        transition={{ type: "spring", stiffness: 100, damping: 20 }}
+                        className="absolute inset-0 z-50"
+                    >
+                        <SovereignAnalytics onBack={() => setMode('voice')} />
+                    </motion.div>
+                )}
+
 
                 <div className="relative z-10 flex flex-col justify-between h-full pointer-events-none p-12">
                     <div className="text-center mt-8">
@@ -377,13 +438,16 @@ export function HomePage({ phantomMode = false, onReturnToStartup }: HomePagePro
 
             {/* Sidebar - Moved to the right */}
             <Sidebar
-                currentMode={mode === 'kernel' ? 'kernel' : mode === 'oracle' ? 'oracle' : mode === 'chat' ? 'chat' : 'home'}
+                currentMode={mode === 'kernel' ? 'kernel' : mode === 'oracle' ? 'oracle' : mode === 'chat' ? 'chat' : mode === 'core' ? 'core' : mode === 'sovereign' ? 'sovereign' as any : 'home'}
                 onModeChange={(m) => {
                     if (m === 'home') setMode('voice');
                     else if (m === 'chat') setMode('chat');
                     else if (m === 'oracle') setMode('oracle');
                     else if (m === 'kernel') setMode('kernel');
+                    else if (m === 'core') setMode('core');
+                    else if (m === 'sovereign' as any) setMode('sovereign');
                 }}
+
                 onReturnToStartup={onReturnToStartup}
                 cameraVisible={cameraVisible}
                 onToggleCamera={() => setCameraVisible(!cameraVisible)}
